@@ -27,7 +27,7 @@ http = { version = "1.1.0", optional = true }
 http-body = { version = "1.0.0", optional = true }
 wasm-bindgen = { version = "=0.2.114", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
-web-sys = { version = "0.3", features = ["Storage", "Window", "EventSource", "MessageEvent", "ErrorEvent", "Document", "Element", "HtmlMetaElement"], optional = true }
+web-sys = { version = "0.3", features = ["Storage", "Window", "EventSource", "MessageEvent", "ErrorEvent", "Document", "Element", "HtmlMetaElement", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement"], optional = true }
 js-sys = { version = "=0.3.91", optional = true }
 gloo-net = { version = "0.6", optional = true }
 gloo-events = { version = "0.2", optional = true }

@@ -56,6 +56,16 @@ allowed_outbound_hosts = ["https://generativelanguage.googleapis.com", "http://1
 
 ## Building and Running
 
+For the TMP-enabled end-to-end example, run this from the repository root:
+
+```sh
+just run
+```
+
+It builds and configures TMP, starts `agent_server`, waits for it to become
+healthy, and then starts this Spin application. Use `just tmp-agent-server` and
+`just tmp-web` when separate terminals are preferable.
+
 ### 1. Start the Sidecar Server
 First, make sure the `agent_server` sidecar is running in a separate terminal:
 ```sh
@@ -82,6 +92,10 @@ Open `http://localhost:3000` (or the port outputted by Spin) in your web browser
 
 ## Key UI/UX Features
 
+- **Slash Command Palette**: Typing `/` opens a filterable command list. Use
+  arrow keys and Enter to select direct TMP commands.
+- **Resolver Choice Shortcuts**: Interactive question options display number
+  keys, and users can enter a value manually when no candidate is correct.
 - **Interactive Question Hooks**: Dynamically displays multi-choice options or text input forms within the chat timeline when the agent raises questions.
 - **Confirmation Intercepts**: Interactive approve/deny dialogs pop up when the agent attempts to run commands, edit files, or execute tools controlled by safety policies.
 - **Real-Time Step Logs**: Watch the agent execute its plan step-by-step with collapsible micro-logs showing tool execution details, standard output, and tool statuses.

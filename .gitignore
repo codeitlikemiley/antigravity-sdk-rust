@@ -24,5 +24,6 @@ db.json
 *.rs.bak
 cargo-timing.html
 /bin/
+/.tmp/
 /.agents/
 /.antigravitycli/

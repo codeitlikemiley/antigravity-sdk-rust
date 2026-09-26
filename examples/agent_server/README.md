@@ -30,9 +30,108 @@ Configure the server using the following environment variables (or by placing th
 | `AGENT_SERVER_PORT` | `8080` | The port the sidecar listens on |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | The Gemini model used by the agent (supports Thinking) |
 | `ANTIGRAVITY_HARNESS_PATH` | `bin/localharness` | Path to the localharness binary relative to workspace |
+| `WORKSPACE_ROOT` | Per-session empty directory | Absolute workspace used by every new session. Set this to a real project when verifying context or data resolvers. |
 | `RUST_LOG` | `info` | Logging verbosity level (`debug`, `info`, `warn`, `error`) |
+| `TMP_MCP` | *(unset)* | Set to `1` to expose TMP's MCP tools. Mutually exclusive with `TMP_NATIVE`. |
+| `TMP_NATIVE` | *(unset)* | Set to `1` to register workspace-correct native `tmp_list_schemas`, `tmp_resolve`, `tmp_run`, and `tmp_generate_schema` tools. Mutually exclusive with `TMP_MCP`. |
+| `TMP_BIN` | Auto-detected | Optional path to the TMP CLI. Resolution prefers the sibling `tool-mapping-protocol/target/debug/tmp` or `target/release/tmp`, then checks `PATH`. |
+| `TMP_CONFIG_DIR` | `~/.config/tmp` | Override TMP's config dir. If set, point it at a directory containing `config.toml` and `schemas/*.json`. If you ran `tmp init` against a custom dir, the sidecar must see the same value so native resolution finds the schemas. |
 
 *Note: Google Search grounding (`enable_google_search`) and URL context resolution (`enable_url_context`) are configured as enabled on the agent setup.*
+
+---
+
+## Tool Mapping Protocol (TMP) Integration
+
+TMP maps natural-language intent to schema-defined CLI operations. The example
+supports command resolution/execution and agentic schema generation.
+
+### Phase A - MCP wiring
+Spawns the `tmp` binary as an MCP stdio server. This exposes the complete MCP
+surface, including the three stateful schema-generation job tools.
+
+```sh
+# From the antigravity-sdk-rust repository root:
+cargo build --manifest-path ../tool-mapping-protocol/Cargo.toml -p tmp
+../tool-mapping-protocol/target/debug/tmp init
+
+GEMINI_API_KEY=... \
+TMP_MCP=1 \
+cargo run --manifest-path examples/agent_server/Cargo.toml
+```
+
+The TMP repository root is a virtual Cargo workspace, so
+`cargo install --path .` is invalid there. For a global install, use:
+
+```sh
+# From the tool-mapping-protocol workspace root:
+cargo install --path tmp
+```
+
+> The MCP subprocess does not capture the selected session workspace. Use Phase
+> B for resolver and execution verification.
+
+### Phase B - native tools (recommended)
+Resolution and execution call `tmp-core` in the selected session workspace.
+Schema generation calls `tmp agent generate` through `TMP_BIN`, then parses the
+generated schema and returns its operation count and dynamic resolver details.
+
+Run the complete sidecar and Leptos SSR frontend from the repository root:
+
+```sh
+just run
+```
+
+For separate terminals, use `just tmp-agent-server` and `just tmp-web`. After
+generating with `/tmp rg`, validate the written schema with:
+
+```sh
+just tmp-schema-check rg
+```
+
+The equivalent manual invocation is:
+
+```sh
+TMP_CONFIG_DIR=/tmp/antigravity-tmp-config \
+../tool-mapping-protocol/target/debug/tmp init
+
+GEMINI_API_KEY=... \
+TMP_NATIVE=1 \
+TMP_CONFIG_DIR=/tmp/antigravity-tmp-config \
+WORKSPACE_ROOT="$(pwd)" \
+cargo run --manifest-path examples/agent_server/Cargo.toml
+```
+
+In chat, generate a schema with:
+
+```text
+/tmp generate rg
+```
+
+Choose core, selected, or exhaustive coverage in the question card. The legacy
+`/tmp rg` form remains supported. Bare `/tmp` enables direct mode, where normal
+messages resolve and run through TMP without a model round trip. Use
+`/tmp resolve <intent>` for resolve-only behavior and `/tmp off` to leave direct
+mode.
+
+Generation and command execution require confirmation because both can write or
+execute code. Listing and resolving are read-only.
+
+> Never set both `TMP_MCP=1` and `TMP_NATIVE=1`. They register overlapping tool
+> names and the sidecar rejects the session.
+
+### Verify a real data resolver
+
+An empty session directory cannot exercise workspace context. Set
+`WORKSPACE_ROOT` to a Git repository (or choose one in the browser), then ask:
+
+```text
+use tmp to resolve "checkout branch <an-existing-branch>" with the git schema
+```
+
+The `tmp_resolve` result includes `data_sources`. For `git.checkout`, expect
+`resolver: "git:branches"`, the repository's local branches in `candidates`,
+and the requested branch in `matched_value`.
 
 
 ---

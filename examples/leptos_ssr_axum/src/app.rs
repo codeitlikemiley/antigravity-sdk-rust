@@ -1,4 +1,3 @@
-
 use components::{Route, Router, Routes};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -6,9 +5,68 @@ use leptos_meta::*;
 use leptos_router::*;
 
 use crate::types::{
-    ChatMessage, ClientToolCall, MessageBlock, ToolCallStatus,
-    AskQuestionEntry, QuestionResponse, SessionMeta,
+    AskQuestionEntry, ChatMessage, ClientToolCall, MessageBlock, QuestionResponse, SessionMeta,
+    ToolCallStatus,
 };
+
+#[derive(Clone, Copy)]
+struct SlashCommand {
+    command: &'static str,
+    label: &'static str,
+    description: &'static str,
+}
+
+const SLASH_COMMANDS: &[SlashCommand] = &[
+    SlashCommand {
+        command: "/tmp",
+        label: "TMP mode",
+        description: "Enable direct schema-driven command resolution",
+    },
+    SlashCommand {
+        command: "/tmp off",
+        label: "Disable TMP mode",
+        description: "Return dev commands to the normal agent workflow",
+    },
+    SlashCommand {
+        command: "/tmp generate ",
+        label: "Generate TMP schema",
+        description: "Inspect a CLI and create or replace its schema",
+    },
+    SlashCommand {
+        command: "/tmp resolve ",
+        label: "Resolve only",
+        description: "Validate an intent without executing it",
+    },
+    SlashCommand {
+        command: "/tmp run ",
+        label: "Resolve and run",
+        description: "Resolve parameters, ask when uncertain, then request approval",
+    },
+    SlashCommand {
+        command: "/tmp schemas",
+        label: "List TMP schemas",
+        description: "Show schemas available in the current TMP config",
+    },
+];
+
+fn matching_slash_commands(input: &str) -> Vec<SlashCommand> {
+    let normalized = input.trim().to_lowercase();
+    if !normalized.starts_with('/') {
+        return Vec::new();
+    }
+
+    SLASH_COMMANDS
+        .iter()
+        .copied()
+        .filter(|item| {
+            item.command.to_lowercase().contains(&normalized)
+                || item
+                    .label
+                    .to_lowercase()
+                    .contains(normalized.trim_start_matches('/'))
+        })
+        .collect()
+}
 
 #[cfg(feature = "hydrate")]
 use crate::types::{AnswerPayload, ConfirmPayload};
@@ -68,7 +126,8 @@ pub fn App() -> impl IntoView {
             </main>
         </Router>
     }
-}/// Renders a user bubble (right-aligned, gray background).
+}
+/// Renders a user bubble (right-aligned, gray background).
 #[component]
 fn UserMessageView(content: String) -> impl IntoView {
     view! {
@@ -105,7 +164,7 @@ fn AssistantMessageView(content: String) -> impl IntoView {
                 <div class="assistant-message-header text-[11px] text-gray-400 dark:text-gray-500 mb-1 font-medium select-none">
                     "Agent"
                 </div>
-                <div 
+                <div
                     class="markdown-content text-[#0d0d0d] dark:text-[#ececec] leading-relaxed text-sm w-full"
                     inner_html=html_content
                 />
@@ -120,7 +179,7 @@ fn ThinkingView(content: String, is_streaming: bool) -> impl IntoView {
     if content.trim().is_empty() {
         return ().into_any();
     }
-    
+
     // Render the thought content as markdown so headers, code blocks, bullets etc.
     // all display properly inside the collapsible panel.
     let ws = use_context::<ReadSignal<Option<String>>>()
@@ -259,6 +318,21 @@ fn ToolCallView(
                 <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
             </svg>
         }.into_any(),
+        "tmp_resolve" | "tmp_list_schemas" | "tmp_transaction" => view! {
+            <svg class="w-3.5 h-3.5 flex-shrink-0 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z" />
+            </svg>
+        }.into_any(),
+        "tmp_run" => view! {
+            <svg class="w-3.5 h-3.5 flex-shrink-0 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+            </svg>
+        }.into_any(),
+        "tmp_generate_schema" | "tmp_get_generate_job" | "tmp_answer_generate_question" => view! {
+            <svg class="w-3.5 h-3.5 flex-shrink-0 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.456-2.456L14.25 6l1.035-.259a3.375 3.375 0 002.456-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
+            </svg>
+        }.into_any(),
         _ => view! {
             <svg class="w-3.5 h-3.5 flex-shrink-0 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75a4.5 4.5 0 01-4.884 4.484c-1.076-.091-2.264.071-2.95.904l-7.152 8.684a2.548 2.548 0 11-3.586-3.586l8.684-7.152c.833-.686.995-1.874.904-2.95a4.5 4.5 0 016.336-4.486l-3.276 3.276a3.004 3.004 0 002.25 2.25l3.276-3.276c.256.565.398 1.192.398 1.852z" />
@@ -268,7 +342,7 @@ fn ToolCallView(
 
     // `<details>` is open while the tool is actively running so the user can
     // watch the arguments in real time; it collapses automatically when done.
-    let is_open = matches!(status, ToolCallStatus::Running);    // Theme tokens per status
+    let is_open = matches!(status, ToolCallStatus::Running); // Theme tokens per status
     let (border_cls, summary_cls, badge_bg, badge_text) = match status {
         ToolCallStatus::Running => (
             "border-amber-300/70 dark:border-amber-800/50",
@@ -310,21 +384,33 @@ fn ToolCallView(
 
     // Compact tool-name chip so the raw identifier is always visible
     let name_chip_cls = match status {
-        ToolCallStatus::Running => "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/40",
-        ToolCallStatus::Done    => "bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/30",
-        ToolCallStatus::Error   => "bg-red-100 dark:bg-red-950/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/30",
+        ToolCallStatus::Running => {
+            "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/40"
+        }
+        ToolCallStatus::Done => {
+            "bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/30"
+        }
+        ToolCallStatus::Error => {
+            "bg-red-100 dark:bg-red-950/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/30"
+        }
     };
     let name_chip = name.clone();
 
     // Contextual subtitle: query (for SEARCH_DIR), command (for RUN_COMMAND), or path (for file tools)
     let subtitle = if name == "SEARCH_DIR" {
         // Prefer showing the search query — more informative than the directory path
-        let query = args.get("query")
-            .and_then(|v| v.as_str())
-            .map(|s| if s.len() > 40 { format!("\"{}…\"", &s[..40]) } else { format!("\"{}\"", s) });
+        let query = args.get("query").and_then(|v| v.as_str()).map(|s| {
+            if s.len() > 40 {
+                format!("\"{}…\"", &s[..40])
+            } else {
+                format!("\"{}\"", s)
+            }
+        });
         if let Some(q_str) = query {
             view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">{q_str}</span> }.into_any()
-        } else { ().into_any() }
+        } else {
+            ().into_any()
+        }
     } else if let Some(ref path) = canonical_path {
         let short = shorten_path(path);
         view! {
@@ -333,21 +419,63 @@ fn ToolCallView(
             </span>
         }.into_any()
     } else if name == "RUN_COMMAND" {
-        let cmd = args.get("command_line")
+        let cmd = args
+            .get("command_line")
             .or_else(|| args.get("CommandLine"))
             .and_then(|v| v.as_str())
-            .map(|s| if s.len() > 40 { format!("{}…", &s[..40]) } else { s.to_string() });
+            .map(|s| {
+                if s.len() > 40 {
+                    format!("{}…", &s[..40])
+                } else {
+                    s.to_string()
+                }
+            });
         if let Some(cmd_str) = cmd {
             view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">{cmd_str}</span> }.into_any()
-        } else { ().into_any() }
-    } else if name == "GENERATE_IMAGE" {
-        let prompt = args.get("prompt")
+        } else {
+            ().into_any()
+        }
+    } else if name == "tmp_resolve" || name == "tmp_transaction" {
+        let q = args.get("query").and_then(|v| v.as_str()).map(|s| {
+            if s.len() > 40 {
+                format!("\"{}…\"", &s[..40])
+            } else {
+                format!("\"{}\"", s)
+            }
+        });
+        if let Some(q_str) = q {
+            view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">{q_str}</span> }.into_any()
+        } else {
+            ().into_any()
+        }
+    } else if name == "tmp_run" {
+        // The resolved command arrives in the result payload, not in args,
+        // so show a static hint in the subtitle slot.
+        view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">"resolved command"</span> }.into_any()
+    } else if name == "tmp_generate_schema" {
+        let tool = args
+            .get("tool")
             .and_then(|v| v.as_str())
-            .map(|s| if s.len() > 50 { format!("\"{}…\"", &s[..50]) } else { format!("\"{}\"", s) });
+            .unwrap_or("schema");
+        view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">{format!("/tmp {tool}")}</span> }.into_any()
+    } else if name == "tmp_list_schemas" {
+        view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">"installed schemas"</span> }.into_any()
+    } else if name == "GENERATE_IMAGE" {
+        let prompt = args.get("prompt").and_then(|v| v.as_str()).map(|s| {
+            if s.len() > 50 {
+                format!("\"{}…\"", &s[..50])
+            } else {
+                format!("\"{}\"", s)
+            }
+        });
         if let Some(p_str) = prompt {
             view! { <span class="font-mono text-[10px] opacity-60 truncate max-w-[220px]">{p_str}</span> }.into_any()
-        } else { ().into_any() }
-    } else { ().into_any() };
+        } else {
+            ().into_any()
+        }
+    } else {
+        ().into_any()
+    };
 
     view! {
         <details
@@ -418,7 +546,10 @@ fn ToolCallView(
 /// Renders file diff output with syntax-highlighted +/- lines.
 #[component]
 fn DiffView(name: String, content: String) -> impl IntoView {
-    let lines = content.lines().map(|s| s.to_string()).collect::<Vec<String>>();
+    let lines = content
+        .lines()
+        .map(|s| s.to_string())
+        .collect::<Vec<String>>();
     view! {
         <div class="diff-view-wrapper mb-4 border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden shadow-sm">
             <div class="diff-header flex items-center justify-between px-4 py-2 bg-[#eaeaea] dark:bg-[#252525] border-b border-gray-200 dark:border-gray-800 text-xs font-mono text-gray-500 dark:text-gray-400 select-none">
@@ -473,11 +604,13 @@ fn ToolResultView(
     let result_str = if let Some(ref res) = result {
         if name == "RUN_COMMAND" {
             // combined_output is the merged stdout+stderr from the harness
-            let output = res.get("combined_output")
+            let output = res
+                .get("combined_output")
                 .or_else(|| res.get("CombinedOutput"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let exit_code = res.get("exit_code")
+            let exit_code = res
+                .get("exit_code")
                 .or_else(|| res.get("ExitCode"))
                 .and_then(|v| v.as_i64())
                 .map(|c| format!(" (exit {})", c))
@@ -508,7 +641,8 @@ fn ToolResultView(
             }
         } else if name == "GENERATE_IMAGE" {
             // Image rendering is handled separately below; show image_name as text
-            let img_name = res.get("image_name")
+            let img_name = res
+                .get("image_name")
                 .and_then(|v| v.as_str())
                 .unwrap_or("image");
             let count = image_paths.len();
@@ -526,7 +660,10 @@ fn ToolResultView(
         String::new()
     };
 
-    let is_diff = (name == "EDIT_FILE" || name == "replace_file_content" || name == "multi_replace_file_content" || name == "write_to_file")
+    let is_diff = (name == "EDIT_FILE"
+        || name == "replace_file_content"
+        || name == "multi_replace_file_content"
+        || name == "write_to_file")
         && (result_str.contains("\n+") || result_str.contains("\n-"));
 
     let has_error = error.is_some();
@@ -610,12 +747,12 @@ fn ToolResultView(
             }.into_any()
         } else {
             view! {
-                <details 
+                <details
                     class=format!("tool-result-details w-full mb-4 border rounded-xl overflow-hidden shadow-sm transition-all duration-300 {}",
                         if has_error { "border-red-200 dark:border-red-900/40" } else { "border-gray-200 dark:border-gray-800" }
                     )
                 >
-                    <summary 
+                    <summary
                         class=format!("flex items-center gap-2 px-4 py-2 cursor-pointer font-medium text-xs select-none {}",
                             if has_error { "bg-red-50/40 dark:bg-[#251515] text-red-700 dark:text-red-400" } else { "bg-gray-50 dark:bg-[#1c1c1c] text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-[#252525]" }
                         )
@@ -640,7 +777,6 @@ fn ToolResultView(
     }
 }
 
-
 /// Interactive form that pauses the stream for agent questions.
 #[component]
 #[allow(unused_variables)]
@@ -652,22 +788,29 @@ fn QuestionView(
     answered: bool,
     on_answer: Callback<(u64, Vec<QuestionResponse>, bool)>,
 ) -> impl IntoView {
+    let can_skip = questions.iter().all(|question| !question.required);
     let (selections, set_selections) = signal(
-        questions.iter().map(|_| {
-            (Vec::<String>::new(), String::new())
-        }).collect::<Vec<_>>()
+        questions
+            .iter()
+            .map(|_| (Vec::<String>::new(), String::new()))
+            .collect::<Vec<_>>(),
     );
 
     let on_submit = Callback::new({
         move |_: leptos::web_sys::MouseEvent| {
             let current = selections.get();
-            let responses = current.into_iter().map(|(opt_ids, freeform)| {
-                QuestionResponse {
-                    selected_option_ids: if opt_ids.is_empty() { None } else { Some(opt_ids) },
+            let responses = current
+                .into_iter()
+                .map(|(opt_ids, freeform)| QuestionResponse {
+                    selected_option_ids: if opt_ids.is_empty() {
+                        None
+                    } else {
+                        Some(opt_ids)
+                    },
                     freeform_response: freeform,
                     skipped: false,
-                }
-            }).collect::<Vec<_>>();
+                })
+                .collect::<Vec<_>>();
             on_answer.run((id, responses, false));
         }
     });
@@ -675,13 +818,14 @@ fn QuestionView(
     let on_skip = Callback::new({
         let questions = questions.clone();
         move |_: leptos::web_sys::MouseEvent| {
-            let responses = questions.iter().map(|_| {
-                QuestionResponse {
+            let responses = questions
+                .iter()
+                .map(|_| QuestionResponse {
                     selected_option_ids: None,
                     freeform_response: String::new(),
                     skipped: true,
-                }
-            }).collect::<Vec<_>>();
+                })
+                .collect::<Vec<_>>();
             on_answer.run((id, responses, true));
         }
     });
@@ -692,7 +836,9 @@ fn QuestionView(
             <div class="flex-1 max-w-[85%]">
                 <div class="question-card border border-blue-200 dark:border-blue-900/50 bg-blue-50/5 dark:bg-blue-955/5 rounded-2xl shadow-md overflow-hidden">
                     <div class="flex items-center gap-2 px-5 py-3 bg-blue-50 dark:bg-blue-950/20 border-b border-blue-200 dark:border-blue-900/30 text-blue-700 dark:text-blue-400 select-none">
-                        <span class="text-sm">"💬"</span>
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5m-9 6l2.4-3.2A8 8 0 114 12v8z" />
+                        </svg>
                         <span class="font-bold tracking-wide text-xs uppercase">"Agent Question Required"</span>
                     </div>
 
@@ -700,13 +846,73 @@ fn QuestionView(
                         {questions.into_iter().enumerate().map(|(q_idx, q)| {
                             let is_multi = q.is_multi_select;
                             let options = q.options.clone();
+                            let has_options = !options.is_empty();
+                            let keyboard_options = options.clone();
+                            let options_for_filter = options.clone();
+                            let option_count = options.len();
                             let question_text = q.question.clone();
+                            let parameter = q.parameter.clone();
+                            let provided = q.provided.clone();
+                            let suggested = q.suggested.clone();
+                            let allow_freeform = q.allow_freeform;
+                            let (option_filter, set_option_filter) = signal(String::new());
+                            let on_option_keydown = move |ev: leptos::ev::KeyboardEvent| {
+                                if ev.alt_key() || ev.ctrl_key() || ev.meta_key() {
+                                    return;
+                                }
+                                let Ok(option_number) = ev.key().parse::<usize>() else {
+                                    return;
+                                };
+                                let Some(option) = option_number
+                                    .checked_sub(1)
+                                    .and_then(|index| keyboard_options.get(index))
+                                else {
+                                    return;
+                                };
+
+                                ev.prevent_default();
+                                let option_id = option.id.clone();
+                                set_selections.update(|sels| {
+                                    if let Some(entry) = sels.get_mut(q_idx) {
+                                        if is_multi {
+                                            if let Some(position) =
+                                                entry.0.iter().position(|id| id == &option_id)
+                                            {
+                                                entry.0.remove(position);
+                                            } else {
+                                                entry.0.push(option_id);
+                                            }
+                                        } else {
+                                            entry.0.clear();
+                                            entry.0.push(option_id);
+                                        }
+                                        entry.1.clear();
+                                    }
+                                });
+                            };
 
                             view! {
                                 <div class="space-y-3">
                                     <h3 class="text-sm font-semibold text-gray-800 dark:text-gray-200 leading-snug">
                                         {question_text}
                                     </h3>
+                                    <div class="flex flex-wrap items-center gap-2 text-[10px]">
+                                        {parameter.map(|parameter| view! {
+                                            <span class="rounded border border-blue-200 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 px-2 py-0.5 font-mono text-blue-700 dark:text-blue-300">
+                                                {parameter}
+                                            </span>
+                                        })}
+                                        {provided.map(|provided| view! {
+                                            <span class="text-gray-500 dark:text-gray-400">
+                                                "Provided: " <code>{provided}</code>
+                                            </span>
+                                        })}
+                                        {suggested.map(|suggested| view! {
+                                            <span class="text-emerald-700 dark:text-emerald-400">
+                                                "Suggested: " <code>{suggested}</code>
+                                            </span>
+                                        })}
+                                    </div>
 
                                     {if answered {
                                         view! {
@@ -717,13 +923,54 @@ fn QuestionView(
                                     } else {
                                         view! {
                                             <div class="space-y-2">
-                                                {options.into_iter().map(|opt| {
+                                                <Show when=move || { option_count > 6 }>
+                                                    <div class="relative">
+                                                        <input
+                                                            type="search"
+                                                            placeholder="Filter candidates..."
+                                                            on:input=move |ev| set_option_filter.set(event_target_value(&ev))
+                                                            class="w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-black/20 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                                                        />
+                                                    </div>
+                                                </Show>
+                                                <div
+                                                    class=if has_options {
+                                                        "space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 rounded-xl"
+                                                    } else {
+                                                        "hidden"
+                                                    }
+                                                    tabindex="0"
+                                                    on:keydown=on_option_keydown
+                                                >
+                                                {move || {
+                                                  let needle = option_filter.get().to_ascii_lowercase();
+                                                  options_for_filter.clone().into_iter()
+                                                    .enumerate()
+                                                    .filter(|(_, option)| {
+                                                        needle.is_empty()
+                                                            || option.text.to_ascii_lowercase().contains(&needle)
+                                                            || option.id.to_ascii_lowercase().contains(&needle)
+                                                    })
+                                                    .map(|(option_index, opt)| {
                                                     let opt_id = opt.id.clone();
                                                     let opt_text = opt.text.clone();
+                                                    let option_number = opt.number.unwrap_or(option_index + 1);
+                                                    let qualifier_text = opt.qualifiers.iter()
+                                                        .map(|(key, value)| {
+                                                            let value = value.as_str()
+                                                                .map(str::to_string)
+                                                                .unwrap_or_else(|| value.to_string());
+                                                            format!("{key}={value}")
+                                                        })
+                                                        .collect::<Vec<_>>()
+                                                        .join(" · ");
+                                                    let source_text = opt.sources.join(", ");
+                                                    let show_source_separator =
+                                                        !qualifier_text.is_empty() && !source_text.is_empty();
                                                     let is_checked = move || {
                                                         selections.get().get(q_idx).map(|s| s.0.contains(&opt_id)).unwrap_or(false)
                                                     };
-                                                    
+
                                                     let toggle_opt = {
                                                         let opt_id = opt.id.clone();
                                                         move |_| {
@@ -739,6 +986,7 @@ fn QuestionView(
                                                                         entry.0.clear();
                                                                         entry.0.push(opt_id.clone());
                                                                     }
+                                                                    entry.1.clear();
                                                                 }
                                                              });
                                                          }
@@ -746,30 +994,56 @@ fn QuestionView(
 
                                                      view! {
                                                          <label class="flex items-start gap-3 p-2.5 rounded-lg border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900/30 cursor-pointer transition-colors text-xs font-medium text-gray-700 dark:text-gray-300">
-                                                             <input 
+                                                             <kbd class="flex h-5 min-w-5 items-center justify-center rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1 font-mono text-[10px] text-gray-500 dark:text-gray-400">
+                                                                 {option_number}
+                                                             </kbd>
+                                                             <input
                                                                  type=if is_multi { "checkbox" } else { "radio" }
                                                                  name=format!("q_{}_{}", id, q_idx)
-                                                                 checked=is_checked()
+                                                                 prop:checked=is_checked
                                                                  on:change=toggle_opt
                                                                  class="mt-0.5 h-3.5 w-3.5 text-blue-600 rounded border-gray-300 focus:ring-blue-500 dark:bg-gray-800 dark:border-gray-700"
                                                              />
-                                                             <span>{opt_text}</span>
+                                                             <span class="min-w-0">
+                                                                 <span class="block">{opt_text}</span>
+                                                                 <span class="block mt-1 text-[9px] font-mono text-gray-400 dark:text-gray-500">
+                                                                     {qualifier_text}
+                                                                     {if show_source_separator { " · " } else { "" }}
+                                                                     {source_text}
+                                                                 </span>
+                                                             </span>
                                                          </label>
                                                      }
-                                                 }).collect::<Vec<_>>()}
+                                                 }).collect::<Vec<_>>()
+                                                }}
+                                                </div>
+                                                <p class=if has_options {
+                                                    "text-[10px] text-gray-400 dark:text-gray-500"
+                                                } else {
+                                                    "hidden"
+                                                }>
+                                                    {if is_multi {
+                                                        "Press a number to toggle an option."
+                                                    } else {
+                                                        "Press a number to choose an option."
+                                                    }}
+                                                </p>
 
-                                                 <div class="mt-4 space-y-1">
+                                                 <div class=if allow_freeform { "mt-4 space-y-1" } else { "hidden" }>
                                                      <label class="text-[10px] uppercase font-bold text-gray-400 dark:text-gray-500">
-                                                         "Response Explanation / Notes"
+                                                         "Enter another value"
                                                      </label>
-                                                     <textarea 
-                                                         placeholder="Type your response or additional notes..."
+                                                     <textarea
+                                                         placeholder="Use this when the intended value is not listed."
                                                          rows="2"
                                                          on:input=move |ev| {
                                                              let val = event_target_value(&ev);
                                                              set_selections.update(|sels| {
                                                                  if let Some(entry) = sels.get_mut(q_idx) {
                                                                      entry.1 = val.clone();
+                                                                     if !val.trim().is_empty() {
+                                                                         entry.0.clear();
+                                                                     }
                                                                  }
                                                              });
                                                          }
@@ -785,13 +1059,15 @@ fn QuestionView(
 
                          <Show when=move || !answered>
                              <div class="flex items-center justify-between pt-4 border-t border-gray-200/50 dark:border-gray-800/50">
-                                 <button 
-                                     on:click=move |ev| on_skip.run(ev)
-                                     class="px-4 py-2 rounded-lg text-xs font-semibold border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 transition-colors"
-                                 >
-                                     "Skip"
-                                 </button>
-                                 <button 
+                                 <Show when=move || can_skip>
+                                     <button
+                                         on:click=move |ev| on_skip.run(ev)
+                                         class="px-4 py-2 rounded-lg text-xs font-semibold border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 transition-colors"
+                                     >
+                                         "Skip"
+                                     </button>
+                                 </Show>
+                                 <button
                                      on:click=move |ev| on_submit.run(ev)
                                      class="px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors"
                                  >
@@ -817,7 +1093,8 @@ fn ConfirmationView(
     tool_call: ClientToolCall,
     decision: Option<bool>,
 ) -> impl IntoView {
-    let args_str = serde_json::to_string_pretty(&tool_call.args).unwrap_or_else(|_| tool_call.args.to_string());
+    let args_str = serde_json::to_string_pretty(&tool_call.args)
+        .unwrap_or_else(|_| tool_call.args.to_string());
     let path_display = tool_call.canonical_path.as_deref().map(shorten_path);
 
     if let Some(accepted) = decision {
@@ -910,11 +1187,7 @@ fn CompactionBannerView(step_index: u32) -> impl IntoView {
 
 /// Compact token usage indicator shown at the end of each turn.
 #[component]
-fn UsageBadgeView(
-    prompt_tokens: i32,
-    output_tokens: i32,
-    thinking_tokens: i32,
-) -> impl IntoView {
+fn UsageBadgeView(prompt_tokens: i32, output_tokens: i32, thinking_tokens: i32) -> impl IntoView {
     let format_num = |n: i32| {
         let s = n.to_string();
         let mut formatted = String::new();
@@ -981,7 +1254,7 @@ fn FinishBlockView(structured_output: Option<serde_json::Value>) -> impl IntoVie
                     </svg>
                     <span class="text-xs font-semibold">"Task Complete"</span>
                 </div>
-                
+
                 {if let Some(ref val) = structured_output {
                     let val_str = serde_json::to_string_pretty(val).unwrap_or_default();
                     view! {
@@ -998,7 +1271,6 @@ fn FinishBlockView(structured_output: Option<serde_json::Value>) -> impl IntoVie
         </div>
     }
 }
-
 
 #[derive(Clone, PartialEq, Debug)]
 struct SubagentInfo {
@@ -1020,16 +1292,21 @@ fn collect_subagents_recursive(blocks: &[MessageBlock]) -> Vec<SubagentInfo> {
             subagent_trajectory_id,
             subagent_blocks,
             ..
-        } = block {
+        } = block
+        {
             if name == "START_SUBAGENT" {
                 if let Some(traj_id) = subagent_trajectory_id {
-                    let prompt = args["prompt"].as_str().unwrap_or("Unknown Subagent").to_string();
-                    
+                    let prompt = args["prompt"]
+                        .as_str()
+                        .unwrap_or("Unknown Subagent")
+                        .to_string();
+
                     let mut step_count = 0;
                     let mut error = None;
                     for sb in subagent_blocks {
                         match sb {
-                            MessageBlock::Thinking { .. } | MessageBlock::AssistantMessage { .. } => {
+                            MessageBlock::Thinking { .. }
+                            | MessageBlock::AssistantMessage { .. } => {
                                 step_count += 1;
                             }
                             MessageBlock::Error { message, .. } => {
@@ -1040,7 +1317,7 @@ fn collect_subagents_recursive(blocks: &[MessageBlock]) -> Vec<SubagentInfo> {
                     }
 
                     let children = collect_subagents_recursive(subagent_blocks);
-                    
+
                     result.push(SubagentInfo {
                         trajectory_id: traj_id.clone(),
                         prompt,
@@ -1065,7 +1342,7 @@ fn SubagentStatusItem(item: SubagentInfo, depth: usize) -> AnyView {
         ToolCallStatus::Done => "bg-emerald-500/20 text-emerald-400 border-emerald-500/30",
         ToolCallStatus::Error => "bg-rose-500/20 text-rose-400 border-rose-500/30",
     };
-    
+
     let status_text = match item.status {
         ToolCallStatus::Running => "RUNNING",
         ToolCallStatus::Done => "COMPLETED",
@@ -1268,6 +1545,13 @@ struct ToolResultEvent {
 
 #[cfg(feature = "hydrate")]
 #[derive(serde::Deserialize)]
+struct ResolverTraceEvent {
+    tmp_transaction_id: String,
+    trace: serde_json::Value,
+}
+
+#[cfg(feature = "hydrate")]
+#[derive(serde::Deserialize)]
 struct QuestionEvent {
     trajectory_id: String,
     step_index: u32,
@@ -1367,7 +1651,8 @@ fn find_and_associate_subagent(blocks: &mut Vec<MessageBlock>, traj_id: &str) ->
             subagent_trajectory_id,
             subagent_blocks,
             ..
-        } = block {
+        } = block
+        {
             if find_and_associate_subagent(subagent_blocks, traj_id) {
                 return true;
             }
@@ -1391,7 +1676,8 @@ fn update_subagent_blocks_impl(
             subagent_trajectory_id,
             subagent_blocks,
             ..
-        } = block {
+        } = block
+        {
             if let Some(tid) = subagent_trajectory_id.as_ref() {
                 if tid == traj_id {
                     f(subagent_blocks);
@@ -1447,8 +1733,47 @@ fn update_block_by_id_impl(
             f(block);
             return true;
         }
-        if let MessageBlock::ToolCall { subagent_blocks, .. } = block {
+        if let MessageBlock::ToolCall {
+            subagent_blocks, ..
+        } = block
+        {
             if update_block_by_id_impl(subagent_blocks, id, f) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(feature = "hydrate")]
+fn append_resolver_trace(
+    blocks: &mut [MessageBlock],
+    transaction_id: &str,
+    trace: serde_json::Value,
+) -> bool {
+    for block in blocks {
+        if let MessageBlock::ToolCall {
+            call_id,
+            args,
+            subagent_blocks,
+            ..
+        } = block
+        {
+            if call_id == transaction_id {
+                if !args.is_object() {
+                    *args = serde_json::json!({});
+                }
+                let traces = args
+                    .as_object_mut()
+                    .expect("object ensured")
+                    .entry("resolver_traces")
+                    .or_insert_with(|| serde_json::json!([]));
+                if let Some(traces) = traces.as_array_mut() {
+                    traces.push(trace);
+                }
+                return true;
+            }
+            if append_resolver_trace(subagent_blocks, transaction_id, trace.clone()) {
                 return true;
             }
         }
@@ -1463,7 +1788,9 @@ fn mark_all_thinking_done(blocks: &mut [MessageBlock]) {
             MessageBlock::Thinking { is_streaming, .. } => {
                 *is_streaming = false;
             }
-            MessageBlock::ToolCall { subagent_blocks, .. } => {
+            MessageBlock::ToolCall {
+                subagent_blocks, ..
+            } => {
                 mark_all_thinking_done(subagent_blocks);
             }
             _ => {}
@@ -1485,6 +1812,8 @@ fn ChatPage() -> impl IntoView {
     let edit_input_ref = NodeRef::<leptos::html::Input>::new();
 
     let (input_text, set_input_text) = signal(String::new());
+    let (slash_command_index, set_slash_command_index) = signal(0usize);
+    let (slash_menu_dismissed, set_slash_menu_dismissed) = signal(false);
     let (error_text, set_error_text) = signal(Option::<String>::None);
     let textarea_ref = NodeRef::<leptos::html::Textarea>::new();
     let messages_container_ref = NodeRef::<leptos::html::Div>::new();
@@ -1492,6 +1821,7 @@ fn ChatPage() -> impl IntoView {
     let (dark_mode, set_dark_mode) = signal(true);
     let (sidebar_open, set_sidebar_open) = signal(false);
     let (hub_open, set_hub_open) = signal(false);
+    let (export_menu_open, set_export_menu_open) = signal(false);
 
     // Monotonic block ID counter
     let (block_id_counter, set_block_id_counter) = signal(0u64);
@@ -1511,10 +1841,12 @@ fn ChatPage() -> impl IntoView {
     let (open_folder_input, set_open_folder_input) = signal(String::new());
     let (open_folder_error, set_open_folder_error) = signal(Option::<String>::None);
     let (workspace_path, set_workspace_path) = signal(Option::<String>::None);
+    let (workspace_roots, set_workspace_roots) = signal(Vec::<String>::new());
     provide_context(workspace_path);
     // Silence SSR unused-variable warnings for signals only read/written inside #[cfg(feature = "hydrate")]
     let _ = &open_folder_input;
     let _ = &set_workspace_path;
+    let _ = &set_workspace_roots;
 
     // Stored references for SSE connections and listeners to prevent memory leaks and GC
     #[cfg(feature = "hydrate")]
@@ -1528,7 +1860,7 @@ fn ChatPage() -> impl IntoView {
     // outliving the reactive owner (which would cause "disposed reactive value" panics).
     #[cfg(feature = "hydrate")]
     let active_onerror_closure = StoredValue::new_local(
-        Option::<wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>>::None
+        Option::<wasm_bindgen::closure::Closure<dyn FnMut(web_sys::Event)>>::None,
     );
 
     // Cleanup: close the EventSource and drop all listeners when the component is disposed.
@@ -1552,7 +1884,9 @@ fn ChatPage() -> impl IntoView {
     // Dynamic title tracking
     let active_session_title = move || {
         if let Some(sid) = active_session_id.get() {
-            sessions.get().iter()
+            sessions
+                .get()
+                .iter()
                 .find(|s| s.id == sid)
                 .map(|s| s.title.clone())
                 .unwrap_or_else(|| "Chat".to_string())
@@ -1615,9 +1949,7 @@ fn ChatPage() -> impl IntoView {
         if let Some(sid) = active_session_id.get() {
             #[cfg(feature = "hydrate")]
             {
-                if let Some(ls) = web_sys::window()
-                    .and_then(|w| w.local_storage().ok().flatten())
-                {
+                if let Some(ls) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
                     let _ = ls.set_item("last_active_session", &sid);
                 }
             }
@@ -1660,19 +1992,23 @@ fn ChatPage() -> impl IntoView {
                 if let Ok(b) = get_session_blocks(sid_blocks).await {
                     set_blocks.set(b.clone());
                     // Sync monotonic counter to avoid collisions
-                    let max_id = b.iter().map(|block| match block {
-                        MessageBlock::UserMessage { id, .. } => *id,
-                        MessageBlock::Thinking { id, .. } => *id,
-                        MessageBlock::ToolCall { id, .. } => *id,
-                        MessageBlock::ToolResult { id, .. } => *id,
-                        MessageBlock::AssistantMessage { id, .. } => *id,
-                        MessageBlock::Question { id, .. } => *id,
-                        MessageBlock::Confirmation { id, .. } => *id,
-                        MessageBlock::UsageSummary { id, .. } => *id,
-                        MessageBlock::Compaction { id, .. } => *id,
-                        MessageBlock::Finish { id, .. } => *id,
-                        MessageBlock::Error { id, .. } => *id,
-                    }).max().unwrap_or(0);
+                    let max_id = b
+                        .iter()
+                        .map(|block| match block {
+                            MessageBlock::UserMessage { id, .. } => *id,
+                            MessageBlock::Thinking { id, .. } => *id,
+                            MessageBlock::ToolCall { id, .. } => *id,
+                            MessageBlock::ToolResult { id, .. } => *id,
+                            MessageBlock::AssistantMessage { id, .. } => *id,
+                            MessageBlock::Question { id, .. } => *id,
+                            MessageBlock::Confirmation { id, .. } => *id,
+                            MessageBlock::UsageSummary { id, .. } => *id,
+                            MessageBlock::Compaction { id, .. } => *id,
+                            MessageBlock::Finish { id, .. } => *id,
+                            MessageBlock::Error { id, .. } => *id,
+                        })
+                        .max()
+                        .unwrap_or(0);
                     set_block_id_counter.set(max_id);
                 }
             });
@@ -1688,7 +2024,17 @@ fn ChatPage() -> impl IntoView {
                             if let Ok(body) = resp.json::<serde_json::Value>().await {
                                 if let Some(ws) = body["workspace"].as_str() {
                                     set_workspace_path.set(Some(ws.to_string()));
+                                } else {
+                                    set_workspace_path.set(None);
                                 }
+                                set_workspace_roots.set(
+                                    body["roots"]
+                                        .as_array()
+                                        .into_iter()
+                                        .flatten()
+                                        .filter_map(|root| root.as_str().map(str::to_string))
+                                        .collect(),
+                                );
                             }
                         }
                     }
@@ -1706,7 +2052,8 @@ fn ChatPage() -> impl IntoView {
         if first_run.is_some() {
             return;
         }
-        let _ = js_sys::eval(r#"
+        let _ = js_sys::eval(
+            r#"
             (function() {
                 var container = document.getElementById('chat-messages-container');
                 if (!container || container.__agScrollListenersRegistered) return;
@@ -1731,7 +2078,8 @@ fn ChatPage() -> impl IntoView {
                     checkScrolledUp();
                 }, { passive: true });
             })();
-        "#);
+        "#,
+        );
     });
 
     // Auto-scroll messages viewport to bottom and run highlight/mermaid formatting.
@@ -1770,7 +2118,8 @@ fn ChatPage() -> impl IntoView {
             let _ = js_sys::eval(&js_code);
 
             request_animation_frame(move || {
-                let _ = js_sys::eval(r#"
+                let _ = js_sys::eval(
+                    r#"
                     document.querySelectorAll('pre code.language-mermaid').forEach((codeEl) => {
                         const preEl = codeEl.parentElement;
                         if (preEl) {
@@ -1780,7 +2129,8 @@ fn ChatPage() -> impl IntoView {
                             preEl.replaceWith(div);
                         }
                     });
-                "#);
+                "#,
+                );
                 let _ = js_sys::eval("if (window.hljs) { window.hljs.highlightAll(); }");
                 let _ = js_sys::eval("if (window.mermaid) { window.mermaid.run(); }");
             });
@@ -1789,8 +2139,6 @@ fn ChatPage() -> impl IntoView {
         #[cfg(not(feature = "hydrate"))]
         let _ = is_stream;
     });
-
-
 
     // Toggle dark/light modes
     let toggle_dark_mode = move |_| {
@@ -1878,42 +2226,150 @@ fn ChatPage() -> impl IntoView {
         }
     };
 
-    // User response callback for agent questions
-    let on_answer = Callback::new(move |(block_id, responses, cancelled): (u64, Vec<QuestionResponse>, bool)| {
-        let _ = &responses;
-        let _ = cancelled;
-        set_blocks.update(|bs| {
-            if let Some(MessageBlock::Question { answered, .. }) = bs.iter_mut().find(|b| match b {
-                MessageBlock::Question { id, .. } => *id == block_id,
-                _ => false,
-            }) {
-                *answered = true;
-            }
-        });
-        if let Some(pending) = pending_question.get_untracked() {
-            let _ = &pending;
-            set_pending_question.set(None);
-            #[cfg(feature = "hydrate")]
-            {
-                let payload = AnswerPayload {
-                    session_id: active_session_id.get_untracked().unwrap_or_default(),
-                    trajectory_id: pending.trajectory_id,
-                    step_index: pending.step_index,
-                    responses,
-                    cancelled,
-                };
-                spawn_local(async move {
-                    let agent_url = get_agent_server_url();
-                    let url = format!("{}/answer", agent_url);
-                    let _ = gloo_net::http::Request::post(&url)
-                        .json(&payload)
-                        .unwrap()
-                        .send()
-                        .await;
-                });
-            }
+    // Export the active session in the requested format. Tries the
+    // agent sidecar's `GET /export?session_id=...&format=...` endpoint
+    // first (server-side rendering from the persisted
+    // `ConversationState` snapshot), and falls back to client-side
+    // rendering of the in-memory `blocks` signal when the sidecar
+    // returns `404` — typically because the sidecar was restarted
+    // (in-memory `HashMap` cleared) and the persistence file for the
+    // session doesn't exist on disk, or because the session was
+    // created in a build that did not yet persist `ConversationState`.
+    // The same Blob + hidden anchor download flow is used in both
+    // paths so the UX is identical.
+    let do_export = move |format: &'static str| {
+        set_export_menu_open.set(false);
+        #[cfg(feature = "hydrate")]
+        {
+            use crate::render_export::{
+                ExportOptions, extension_for, mime_for, parse_format, render_blocks,
+            };
+            let Some(sid) = active_session_id.get_untracked() else {
+                return;
+            };
+            let title = sessions
+                .get_untracked()
+                .iter()
+                .find(|s| s.id == sid)
+                .map(|s| s.title.clone());
+            spawn_local(async move {
+                let agent_url = get_agent_server_url();
+                let url = format!("{}/export?session_id={}&format={}", agent_url, sid, format);
+                let parsed = parse_format(format);
+                let mime = mime_for(parsed);
+                let ext = extension_for(parsed);
+
+                // 1. Try the sidecar first.
+                let mut server_succeeded = false;
+                if let Ok(resp) = gloo_net::http::Request::get(&url).send().await {
+                    let status = resp.status();
+                    if status == 404 {
+                        // Sidecar has no data for this session — fall
+                        // through to client-side rendering below.
+                    } else if let Ok(text) = resp.text().await {
+                        if !text.is_empty() && status >= 200 && status < 300 {
+                            trigger_download(&sid, ext, mime, &text);
+                            server_succeeded = true;
+                        }
+                    }
+                }
+
+                // 2. Fall back to client-side rendering of the
+                //    in-memory `blocks` signal (populated from the
+                //    Spin KV-backed `get_session_blocks` server fn).
+                if !server_succeeded {
+                    let current = blocks.get_untracked();
+                    let opts = ExportOptions {
+                        format: parsed,
+                        header_text: title.as_deref().map(|t| {
+                            format!(
+                                "Antigravity session export\nTitle: {t}\nSession: {sid}\nFormat: {format}"
+                            )
+                        }),
+                        ..ExportOptions::default()
+                    };
+                    let body = render_blocks(&current, &opts);
+                    trigger_download(&sid, ext, mime, &body);
+                }
+            });
         }
-    });
+        #[cfg(not(feature = "hydrate"))]
+        {
+            let _ = format;
+        }
+    };
+
+    // Build a Blob with the given MIME type, generate an object URL,
+    // click a hidden anchor to trigger the browser's "Save As"
+    // dialog, and revoke the URL. Used by `do_export` for both the
+    // server-rendered and client-rendered paths.
+    #[cfg(feature = "hydrate")]
+    fn trigger_download(sid: &str, ext: &str, mime: &str, body: &str) {
+        use wasm_bindgen::JsCast as _;
+        let Some(win) = web_sys::window() else { return };
+        let Some(doc) = win.document() else { return };
+        let parts = js_sys::Array::of1(&js_sys::JsString::from(body).into());
+        let options = web_sys::BlobPropertyBag::new();
+        options.set_type(mime);
+        let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &options) else {
+            return;
+        };
+        let Ok(obj_url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+            return;
+        };
+        let Ok(anchor) = doc.create_element("a") else {
+            let _ = web_sys::Url::revoke_object_url(&obj_url);
+            return;
+        };
+        let _ = anchor.set_attribute("href", &obj_url);
+        let filename = format!("antigravity-session-{sid}.{ext}");
+        let _ = anchor.set_attribute("download", &filename);
+        if let Ok(html_anchor) = anchor.dyn_into::<web_sys::HtmlAnchorElement>() {
+            html_anchor.click();
+        }
+        let _ = web_sys::Url::revoke_object_url(&obj_url);
+    }
+
+    // User response callback for agent questions
+    let on_answer = Callback::new(
+        move |(block_id, responses, cancelled): (u64, Vec<QuestionResponse>, bool)| {
+            let _ = &responses;
+            let _ = cancelled;
+            set_blocks.update(|bs| {
+                if let Some(MessageBlock::Question { answered, .. }) =
+                    bs.iter_mut().find(|b| match b {
+                        MessageBlock::Question { id, .. } => *id == block_id,
+                        _ => false,
+                    })
+                {
+                    *answered = true;
+                }
+            });
+            if let Some(pending) = pending_question.get_untracked() {
+                let _ = &pending;
+                set_pending_question.set(None);
+                #[cfg(feature = "hydrate")]
+                {
+                    let payload = AnswerPayload {
+                        session_id: active_session_id.get_untracked().unwrap_or_default(),
+                        trajectory_id: pending.trajectory_id,
+                        step_index: pending.step_index,
+                        responses,
+                        cancelled,
+                    };
+                    spawn_local(async move {
+                        let agent_url = get_agent_server_url();
+                        let url = format!("{}/answer", agent_url);
+                        let _ = gloo_net::http::Request::post(&url)
+                            .json(&payload)
+                            .unwrap()
+                            .send()
+                            .await;
+                    });
+                }
+            }
+        },
+    );
 
     // User approval callback for dangerous tool calls.
     // Called from the floating confirmation panel (not from inline block buttons).
@@ -1923,13 +2379,15 @@ fn ChatPage() -> impl IntoView {
         if let Some(pending) = pending_confirm.get_untracked() {
             // Push a decided chip so the chat history records what happened.
             let chip_id = next_id();
-            set_blocks.update(|bs| bs.push(MessageBlock::Confirmation {
-                id: chip_id,
-                trajectory_id: pending.trajectory_id.clone(),
-                step_index: pending.step_index,
-                tool_call: pending.tool_call.clone(),
-                decision: Some(accepted),
-            }));
+            set_blocks.update(|bs| {
+                bs.push(MessageBlock::Confirmation {
+                    id: chip_id,
+                    trajectory_id: pending.trajectory_id.clone(),
+                    step_index: pending.step_index,
+                    tool_call: pending.tool_call.clone(),
+                    decision: Some(accepted),
+                })
+            });
             set_pending_confirm.set(None);
             // allow_for_session is only meaningful in the WASM/hydrate build.
             #[cfg(not(feature = "hydrate"))]
@@ -1980,13 +2438,17 @@ fn ChatPage() -> impl IntoView {
 
         let user_id = next_id();
         let now = get_current_time();
-        set_blocks.update(|bs| bs.push(MessageBlock::UserMessage {
-            id: user_id,
-            content: trimmed.clone(),
-            timestamp: now,
-        }));
+        set_blocks.update(|bs| {
+            bs.push(MessageBlock::UserMessage {
+                id: user_id,
+                content: trimmed.clone(),
+                timestamp: now,
+            })
+        });
 
         set_input_text.set(String::new());
+        set_slash_command_index.set(0);
+        set_slash_menu_dismissed.set(false);
         if let Some(el) = textarea_ref.get() {
             el.set_value("");
             #[cfg(feature = "hydrate")]
@@ -2016,7 +2478,10 @@ fn ChatPage() -> impl IntoView {
             let agent_url = get_agent_server_url();
             let encoded_msg = get_agent_server_url_encoded(&trimmed);
             let session_id_for_url = active_session_id.get_untracked().unwrap_or_default();
-            let url = format!("{}/chat/stream?message={}&session_id={}", agent_url, encoded_msg, session_id_for_url);
+            let url = format!(
+                "{}/chat/stream?message={}&session_id={}",
+                agent_url, encoded_msg, session_id_for_url
+            );
 
             match EventSource::new(&url) {
                 Ok(es) => {
@@ -2030,12 +2495,17 @@ fn ChatPage() -> impl IntoView {
                     let current_think_step = Rc::new(Cell::new(u32::MAX));
                     // Use Rc<Cell<bool>> for the completion flag so it can be cheaply
                     // cloned into multiple closures (safe: WASM is single-threaded).
-                    use std::rc::Rc;
                     use std::cell::Cell;
+                    use std::rc::Rc;
                     let stream_completed = Rc::new(Cell::new(false));
 
-                    let main_trajectory_id = Rc::new(std::cell::RefCell::new(Option::<String>::None));
-                    let subagents_state = Rc::new(std::cell::RefCell::new(std::collections::HashMap::<String, SubagentStreamState>::new()));
+                    let main_trajectory_id =
+                        Rc::new(std::cell::RefCell::new(Option::<String>::None));
+                    let subagents_state =
+                        Rc::new(std::cell::RefCell::new(std::collections::HashMap::<
+                            String,
+                            SubagentStreamState,
+                        >::new()));
 
                     // Event handlers
                     let on_token = {
@@ -2044,23 +2514,28 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<TokenEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) = serde_json::from_str::<TokenEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             let mut state_map = subagents_state.borrow_mut();
-                                            let sub_state = state_map.entry(traj_id.clone()).or_default();
-                                            
+                                            let sub_state =
+                                                state_map.entry(traj_id.clone()).or_default();
+
                                             if sub_state.current_text_step != data.step_index {
                                                 sub_state.current_text_step = data.step_index;
                                                 sub_state.streaming_assistant_id = None;
@@ -2071,21 +2546,31 @@ fn ChatPage() -> impl IntoView {
                                                 sub_state.streaming_assistant_id = Some(new_id);
                                                 id_opt = Some(new_id);
                                                 set_blocks.update(|bs| {
-                                                    ensure_and_update_subagent_blocks(bs, &traj_id, move |sub_blocks| {
-                                                        sub_blocks.push(MessageBlock::AssistantMessage {
-                                                            id: new_id,
-                                                            content: String::new(),
-                                                            timestamp: get_current_time(),
-                                                        });
-                                                    });
+                                                    ensure_and_update_subagent_blocks(
+                                                        bs,
+                                                        &traj_id,
+                                                        move |sub_blocks| {
+                                                            sub_blocks.push(
+                                                                MessageBlock::AssistantMessage {
+                                                                    id: new_id,
+                                                                    content: String::new(),
+                                                                    timestamp: get_current_time(),
+                                                                },
+                                                            );
+                                                        },
+                                                    );
                                                 });
                                             }
-                                            
+
                                             let target_id = id_opt.unwrap();
                                             let text_to_push = data.text.clone();
                                             set_blocks.update(|bs| {
                                                 update_block_by_id_impl(bs, target_id, &mut |b| {
-                                                    if let MessageBlock::AssistantMessage { content, .. } = b {
+                                                    if let MessageBlock::AssistantMessage {
+                                                        content,
+                                                        ..
+                                                    } = b
+                                                    {
                                                         content.push_str(&text_to_push);
                                                     }
                                                 });
@@ -2099,17 +2584,23 @@ fn ChatPage() -> impl IntoView {
                                             let mut id_opt = streaming_assistant_id.get_value();
                                             if id_opt.is_none() {
                                                 let new_id = next_id();
-                                                set_blocks.update(|bs| bs.push(MessageBlock::AssistantMessage {
-                                                    id: new_id,
-                                                    content: String::new(),
-                                                    timestamp: get_current_time(),
-                                                }));
+                                                set_blocks.update(|bs| {
+                                                    bs.push(MessageBlock::AssistantMessage {
+                                                        id: new_id,
+                                                        content: String::new(),
+                                                        timestamp: get_current_time(),
+                                                    })
+                                                });
                                                 streaming_assistant_id.set_value(Some(new_id));
                                                 id_opt = Some(new_id);
                                             }
                                             set_stream_text_buf.update(|s| s.push_str(&data.text));
                                             update_streaming_block(set_blocks, id_opt, |b| {
-                                                if let MessageBlock::AssistantMessage { content, .. } = b {
+                                                if let MessageBlock::AssistantMessage {
+                                                    content,
+                                                    ..
+                                                } = b
+                                                {
                                                     content.push_str(&data.text);
                                                 }
                                             });
@@ -2126,23 +2617,29 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<ThoughtEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) =
+                                        serde_json::from_str::<ThoughtEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             let mut state_map = subagents_state.borrow_mut();
-                                            let sub_state = state_map.entry(traj_id.clone()).or_default();
-                                            
+                                            let sub_state =
+                                                state_map.entry(traj_id.clone()).or_default();
+
                                             if sub_state.current_think_step != data.step_index {
                                                 sub_state.current_think_step = data.step_index;
                                                 sub_state.streaming_thinking_id = None;
@@ -2153,21 +2650,30 @@ fn ChatPage() -> impl IntoView {
                                                 sub_state.streaming_thinking_id = Some(new_id);
                                                 id_opt = Some(new_id);
                                                 set_blocks.update(|bs| {
-                                                    ensure_and_update_subagent_blocks(bs, &traj_id, move |sub_blocks| {
-                                                        sub_blocks.push(MessageBlock::Thinking {
-                                                            id: new_id,
-                                                            content: String::new(),
-                                                            is_streaming: true,
-                                                        });
-                                                    });
+                                                    ensure_and_update_subagent_blocks(
+                                                        bs,
+                                                        &traj_id,
+                                                        move |sub_blocks| {
+                                                            sub_blocks.push(
+                                                                MessageBlock::Thinking {
+                                                                    id: new_id,
+                                                                    content: String::new(),
+                                                                    is_streaming: true,
+                                                                },
+                                                            );
+                                                        },
+                                                    );
                                                 });
                                             }
-                                            
+
                                             let target_id = id_opt.unwrap();
                                             let text_to_push = data.text.clone();
                                             set_blocks.update(|bs| {
                                                 update_block_by_id_impl(bs, target_id, &mut |b| {
-                                                    if let MessageBlock::Thinking { content, .. } = b {
+                                                    if let MessageBlock::Thinking {
+                                                        content, ..
+                                                    } = b
+                                                    {
                                                         content.push_str(&text_to_push);
                                                     }
                                                 });
@@ -2181,11 +2687,13 @@ fn ChatPage() -> impl IntoView {
                                             let mut id_opt = streaming_thinking_id.get_value();
                                             if id_opt.is_none() {
                                                 let new_id = next_id();
-                                                set_blocks.update(|bs| bs.push(MessageBlock::Thinking {
-                                                    id: new_id,
-                                                    content: String::new(),
-                                                    is_streaming: true,
-                                                }));
+                                                set_blocks.update(|bs| {
+                                                    bs.push(MessageBlock::Thinking {
+                                                        id: new_id,
+                                                        content: String::new(),
+                                                        is_streaming: true,
+                                                    })
+                                                });
                                                 streaming_thinking_id.set_value(Some(new_id));
                                                 id_opt = Some(new_id);
                                             }
@@ -2208,23 +2716,29 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<ToolStartEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) =
+                                        serde_json::from_str::<ToolStartEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             let mut state_map = subagents_state.borrow_mut();
-                                            let sub_state = state_map.entry(traj_id.clone()).or_default();
-                                            
+                                            let sub_state =
+                                                state_map.entry(traj_id.clone()).or_default();
+
                                             if !sub_state.seen_tool_ids.contains(&data.id) {
                                                 sub_state.seen_tool_ids.insert(data.id.clone());
                                                 let id = next_id();
@@ -2233,47 +2747,77 @@ fn ChatPage() -> impl IntoView {
                                                 let tool_args = data.args.clone();
                                                 let tool_canonical = data.canonical_path.clone();
                                                 let tool_label = data.label.clone();
-                                                
+
                                                 set_blocks.update(|bs| {
-                                                    ensure_and_update_subagent_blocks(bs, &traj_id, move |sub_blocks| {
-                                                        sub_blocks.push(MessageBlock::ToolCall {
-                                                            id,
-                                                            call_id: tool_id.clone(),
-                                                            name: tool_name.clone(),
-                                                            args: tool_args.clone(),
-                                                            canonical_path: tool_canonical.clone(),
-                                                            label: tool_label.clone(),
-                                                            status: ToolCallStatus::Running,
-                                                            subagent_trajectory_id: None,
-                                                            subagent_blocks: Vec::new(),
-                                                        });
-                                                    });
+                                                    ensure_and_update_subagent_blocks(
+                                                        bs,
+                                                        &traj_id,
+                                                        move |sub_blocks| {
+                                                            sub_blocks.push(
+                                                                MessageBlock::ToolCall {
+                                                                    id,
+                                                                    call_id: tool_id.clone(),
+                                                                    name: tool_name.clone(),
+                                                                    args: tool_args.clone(),
+                                                                    canonical_path: tool_canonical
+                                                                        .clone(),
+                                                                    label: tool_label.clone(),
+                                                                    status: ToolCallStatus::Running,
+                                                                    subagent_trajectory_id: None,
+                                                                    subagent_blocks: Vec::new(),
+                                                                },
+                                                            );
+                                                        },
+                                                    );
                                                 });
                                             }
                                         } else {
                                             // Belt-and-suspenders dedup: backend already deduplicates,
                                             // but guard here too in case of reconnection replays.
-                                            let already_exists = blocks.get_untracked().iter().any(|b| match b {
-                                                MessageBlock::ToolCall { call_id, .. } => call_id == &data.id,
-                                                _ => false,
-                                            });
+                                            let already_exists =
+                                                blocks.get_untracked().iter().any(|b| match b {
+                                                    MessageBlock::ToolCall { call_id, .. } => {
+                                                        call_id == &data.id
+                                                    }
+                                                    _ => false,
+                                                });
                                             if !already_exists {
                                                 let id = next_id();
-                                                set_blocks.update(|bs| bs.push(MessageBlock::ToolCall {
-                                                    id,
-                                                    call_id: data.id.clone(),
-                                                    name: data.name,
-                                                    args: data.args,
-                                                    canonical_path: data.canonical_path,
-                                                    label: data.label,
-                                                    status: ToolCallStatus::Running,
-                                                    subagent_trajectory_id: None,
-                                                    subagent_blocks: Vec::new(),
-                                                }));
+                                                set_blocks.update(|bs| {
+                                                    bs.push(MessageBlock::ToolCall {
+                                                        id,
+                                                        call_id: data.id.clone(),
+                                                        name: data.name,
+                                                        args: data.args,
+                                                        canonical_path: data.canonical_path,
+                                                        label: data.label,
+                                                        status: ToolCallStatus::Running,
+                                                        subagent_trajectory_id: None,
+                                                        subagent_blocks: Vec::new(),
+                                                    })
+                                                });
                                                 set_stream_tool_id.set(Some(data.id));
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    };
+
+                    let on_resolver_trace = move |event: &web_sys::Event| {
+                        if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
+                            if let Some(data_str) = msg_event.data().as_string() {
+                                if let Ok(data) =
+                                    serde_json::from_str::<ResolverTraceEvent>(&data_str)
+                                {
+                                    set_blocks.update(|blocks| {
+                                        append_resolver_trace(
+                                            blocks,
+                                            &data.tmp_transaction_id,
+                                            data.trace,
+                                        );
+                                    });
                                 }
                             }
                         }
@@ -2284,61 +2828,97 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<ToolResultEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) =
+                                        serde_json::from_str::<ToolResultEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             let call_id_for_search = data.id.clone();
                                             let is_error = data.error.is_some();
-                                            
+
                                             set_blocks.update(|bs| {
-                                                fn update_status_recursive(blocks: &mut Vec<MessageBlock>, cid: &str, err: bool) -> bool {
+                                                fn update_status_recursive(
+                                                    blocks: &mut Vec<MessageBlock>,
+                                                    cid: &str,
+                                                    err: bool,
+                                                ) -> bool
+                                                {
                                                     for b in blocks.iter_mut() {
-                                                        if let MessageBlock::ToolCall { call_id, status, subagent_blocks, .. } = b {
+                                                        if let MessageBlock::ToolCall {
+                                                            call_id,
+                                                            status,
+                                                            subagent_blocks,
+                                                            ..
+                                                        } = b
+                                                        {
                                                             if call_id == cid {
-                                                                *status = if err { ToolCallStatus::Error } else { ToolCallStatus::Done };
+                                                                *status = if err {
+                                                                    ToolCallStatus::Error
+                                                                } else {
+                                                                    ToolCallStatus::Done
+                                                                };
                                                                 return true;
                                                             }
-                                                            if update_status_recursive(subagent_blocks, cid, err) {
+                                                            if update_status_recursive(
+                                                                subagent_blocks,
+                                                                cid,
+                                                                err,
+                                                            ) {
                                                                 return true;
                                                             }
                                                         }
                                                     }
                                                     false
                                                 }
-                                                
-                                                update_status_recursive(bs, &call_id_for_search, is_error);
-                                                
+
+                                                update_status_recursive(
+                                                    bs,
+                                                    &call_id_for_search,
+                                                    is_error,
+                                                );
+
                                                 let res_id = next_id();
                                                 let tool_id = data.id.clone();
                                                 let tool_name = data.name.clone();
                                                 let tool_result = data.result.clone();
                                                 let tool_error = data.error.clone();
-                                                
-                                                ensure_and_update_subagent_blocks_impl(bs, &traj_id, &mut |sub_blocks| {
-                                                    sub_blocks.push(MessageBlock::ToolResult {
-                                                        id: res_id,
-                                                        call_id: tool_id.clone(),
-                                                        name: tool_name.clone(),
-                                                        result: tool_result.clone(),
-                                                        error: tool_error.clone(),
-                                                    });
-                                                });
+
+                                                ensure_and_update_subagent_blocks_impl(
+                                                    bs,
+                                                    &traj_id,
+                                                    &mut |sub_blocks| {
+                                                        sub_blocks.push(MessageBlock::ToolResult {
+                                                            id: res_id,
+                                                            call_id: tool_id.clone(),
+                                                            name: tool_name.clone(),
+                                                            result: tool_result.clone(),
+                                                            error: tool_error.clone(),
+                                                        });
+                                                    },
+                                                );
                                             });
                                         } else {
                                             set_blocks.update(|bs| {
-                                                if let Some(MessageBlock::ToolCall { status, .. }) = bs.iter_mut().find(|b| match b {
-                                                    MessageBlock::ToolCall { call_id, .. } => call_id == &data.id,
+                                                if let Some(MessageBlock::ToolCall {
+                                                    status, ..
+                                                }) = bs.iter_mut().find(|b| match b {
+                                                    MessageBlock::ToolCall { call_id, .. } => {
+                                                        call_id == &data.id
+                                                    }
                                                     _ => false,
                                                 }) {
                                                     *status = if data.error.is_some() {
@@ -2369,11 +2949,15 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<QuestionEvent>(&data_str) {
+                                    if let Ok(data) =
+                                        serde_json::from_str::<QuestionEvent>(&data_str)
+                                    {
                                         let is_subagent = {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
+                                            let mut main_id_opt =
+                                                main_trajectory_id.borrow().clone();
                                             if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(data.trajectory_id.clone());
+                                                *main_trajectory_id.borrow_mut() =
+                                                    Some(data.trajectory_id.clone());
                                                 main_id_opt = Some(data.trajectory_id.clone());
                                             }
                                             main_id_opt.as_ref() != Some(&data.trajectory_id)
@@ -2386,24 +2970,30 @@ fn ChatPage() -> impl IntoView {
 
                                         if is_subagent {
                                             set_blocks.update(|bs| {
-                                                ensure_and_update_subagent_blocks(bs, &data.trajectory_id, move |sub_blocks| {
-                                                    sub_blocks.push(MessageBlock::Question {
-                                                        id,
-                                                        trajectory_id: traj_id.clone(),
-                                                        step_index: step_idx,
-                                                        questions: qs.clone(),
-                                                        answered: false,
-                                                    });
-                                                });
+                                                ensure_and_update_subagent_blocks(
+                                                    bs,
+                                                    &data.trajectory_id,
+                                                    move |sub_blocks| {
+                                                        sub_blocks.push(MessageBlock::Question {
+                                                            id,
+                                                            trajectory_id: traj_id.clone(),
+                                                            step_index: step_idx,
+                                                            questions: qs.clone(),
+                                                            answered: false,
+                                                        });
+                                                    },
+                                                );
                                             });
                                         } else {
-                                            set_blocks.update(|bs| bs.push(MessageBlock::Question {
-                                                id,
-                                                trajectory_id: data.trajectory_id.clone(),
-                                                step_index: data.step_index,
-                                                questions: data.questions,
-                                                answered: false,
-                                            }));
+                                            set_blocks.update(|bs| {
+                                                bs.push(MessageBlock::Question {
+                                                    id,
+                                                    trajectory_id: data.trajectory_id.clone(),
+                                                    step_index: data.step_index,
+                                                    questions: data.questions,
+                                                    answered: false,
+                                                })
+                                            });
                                         }
 
                                         set_pending_question.set(Some(PendingQuestion {
@@ -2441,12 +3031,14 @@ fn ChatPage() -> impl IntoView {
                             if let Some(data_str) = msg_event.data().as_string() {
                                 if let Ok(data) = serde_json::from_str::<UsageEvent>(&data_str) {
                                     let id = next_id();
-                                    set_blocks.update(|bs| bs.push(MessageBlock::UsageSummary {
-                                        id,
-                                        prompt_tokens: data.prompt_token_count,
-                                        output_tokens: data.candidates_token_count,
-                                        thinking_tokens: data.thoughts_token_count,
-                                    }));
+                                    set_blocks.update(|bs| {
+                                        bs.push(MessageBlock::UsageSummary {
+                                            id,
+                                            prompt_tokens: data.prompt_token_count,
+                                            output_tokens: data.candidates_token_count,
+                                            thinking_tokens: data.thoughts_token_count,
+                                        })
+                                    });
                                 }
                             }
                         }
@@ -2457,36 +3049,47 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<CompactionEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) =
+                                        serde_json::from_str::<CompactionEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             let new_id = next_id();
                                             let step_index = data.step_index;
                                             set_blocks.update(|bs| {
-                                                ensure_and_update_subagent_blocks(bs, &traj_id, move |sub_blocks| {
-                                                    sub_blocks.push(MessageBlock::Compaction {
-                                                        id: new_id,
-                                                        step_index,
-                                                    });
-                                                });
+                                                ensure_and_update_subagent_blocks(
+                                                    bs,
+                                                    &traj_id,
+                                                    move |sub_blocks| {
+                                                        sub_blocks.push(MessageBlock::Compaction {
+                                                            id: new_id,
+                                                            step_index,
+                                                        });
+                                                    },
+                                                );
                                             });
                                         } else {
                                             let id = next_id();
-                                            set_blocks.update(|bs| bs.push(MessageBlock::Compaction {
-                                                id,
-                                                step_index: data.step_index,
-                                            }));
+                                            set_blocks.update(|bs| {
+                                                bs.push(MessageBlock::Compaction {
+                                                    id,
+                                                    step_index: data.step_index,
+                                                })
+                                            });
                                         }
                                     }
                                 }
@@ -2503,25 +3106,33 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<StatusEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) = serde_json::from_str::<StatusEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             if data.status == "DONE" || data.status == "ERROR" {
                                                 set_blocks.update(|bs| {
-                                                    update_subagent_blocks(bs, &traj_id, |sub_blocks| {
-                                                        mark_all_thinking_done(sub_blocks);
-                                                    });
+                                                    update_subagent_blocks(
+                                                        bs,
+                                                        &traj_id,
+                                                        |sub_blocks| {
+                                                            mark_all_thinking_done(sub_blocks);
+                                                        },
+                                                    );
                                                 });
                                             }
                                         } else {
@@ -2530,7 +3141,11 @@ fn ChatPage() -> impl IntoView {
                                             if data.status == "DONE" || data.status == "ERROR" {
                                                 set_blocks.update(|bs| {
                                                     for b in bs.iter_mut() {
-                                                        if let MessageBlock::Thinking { is_streaming, .. } = b {
+                                                        if let MessageBlock::Thinking {
+                                                            is_streaming,
+                                                            ..
+                                                        } = b
+                                                        {
                                                             *is_streaming = false;
                                                         }
                                                     }
@@ -2548,36 +3163,46 @@ fn ChatPage() -> impl IntoView {
                         move |event: &web_sys::Event| {
                             if let Ok(msg_event) = event.clone().dyn_into::<MessageEvent>() {
                                 if let Some(data_str) = msg_event.data().as_string() {
-                                    if let Ok(data) = serde_json::from_str::<FinishEvent>(&data_str) {
-                                        let is_subagent = if let Some(ref traj_id) = data.trajectory_id {
-                                            let mut main_id_opt = main_trajectory_id.borrow().clone();
-                                            if main_id_opt.is_none() {
-                                                *main_trajectory_id.borrow_mut() = Some(traj_id.clone());
-                                                main_id_opt = Some(traj_id.clone());
-                                            }
-                                            main_id_opt.as_ref() != Some(traj_id)
-                                        } else {
-                                            false
-                                        };
+                                    if let Ok(data) = serde_json::from_str::<FinishEvent>(&data_str)
+                                    {
+                                        let is_subagent =
+                                            if let Some(ref traj_id) = data.trajectory_id {
+                                                let mut main_id_opt =
+                                                    main_trajectory_id.borrow().clone();
+                                                if main_id_opt.is_none() {
+                                                    *main_trajectory_id.borrow_mut() =
+                                                        Some(traj_id.clone());
+                                                    main_id_opt = Some(traj_id.clone());
+                                                }
+                                                main_id_opt.as_ref() != Some(traj_id)
+                                            } else {
+                                                false
+                                            };
 
                                         if is_subagent {
                                             let traj_id = data.trajectory_id.clone().unwrap();
                                             let new_id = next_id();
                                             let struct_out = data.structured_output.clone();
                                             set_blocks.update(|bs| {
-                                                ensure_and_update_subagent_blocks(bs, &traj_id, move |sub_blocks| {
-                                                    sub_blocks.push(MessageBlock::Finish {
-                                                        id: new_id,
-                                                        structured_output: struct_out.clone(),
-                                                    });
-                                                });
+                                                ensure_and_update_subagent_blocks(
+                                                    bs,
+                                                    &traj_id,
+                                                    move |sub_blocks| {
+                                                        sub_blocks.push(MessageBlock::Finish {
+                                                            id: new_id,
+                                                            structured_output: struct_out.clone(),
+                                                        });
+                                                    },
+                                                );
                                             });
                                         } else {
                                             let id = next_id();
-                                            set_blocks.update(|bs| bs.push(MessageBlock::Finish {
-                                                id,
-                                                structured_output: data.structured_output,
-                                            }));
+                                            set_blocks.update(|bs| {
+                                                bs.push(MessageBlock::Finish {
+                                                    id,
+                                                    structured_output: data.structured_output,
+                                                })
+                                            });
                                         }
                                     }
                                 }
@@ -2604,18 +3229,20 @@ fn ChatPage() -> impl IntoView {
                         set_stream_think_buf.set(String::new());
                         // Reset user-scroll-up flag so the next response auto-scrolls again
                         #[cfg(feature = "hydrate")]
-                        { let _ = js_sys::eval("window.__userScrolledUp = false;"); }
+                        {
+                            let _ = js_sys::eval("window.__userScrolledUp = false;");
+                        }
 
                         let session_id = active_session_id.get_untracked().unwrap_or_default();
                         let all_blocks = blocks.get_untracked();
                         let set_sessions3 = set_sessions2;
                         // Snapshot local titles before async save so user-renames survive the
                         // KV round-trip (rename_session and save_turn_blocks can race).
-                        let local_titles: std::collections::HashMap<String, String> =
-                            sessions.get_untracked()
-                                .into_iter()
-                                .map(|s| (s.id, s.title))
-                                .collect();
+                        let local_titles: std::collections::HashMap<String, String> = sessions
+                            .get_untracked()
+                            .into_iter()
+                            .map(|s| (s.id, s.title))
+                            .collect();
                         spawn_local(async move {
                             let _ = save_turn_blocks(session_id, all_blocks).await;
                             // Refresh sidebar so the auto-generated title appears after the
@@ -2696,7 +3323,9 @@ fn ChatPage() -> impl IntoView {
                         }
 
                         let msg_event_opt = event.clone().dyn_into::<MessageEvent>();
-                        let (message, http_code, is_fatal) = if let Ok(ref msg_event) = msg_event_opt {
+                        let (message, http_code, is_fatal) = if let Ok(ref msg_event) =
+                            msg_event_opt
+                        {
                             if let Some(data_str) = msg_event.data().as_string() {
                                 if let Ok(data) = serde_json::from_str::<ErrorEvent>(&data_str) {
                                     // Classify: tool-step errors (permission denial, tool execution
@@ -2720,11 +3349,13 @@ fn ChatPage() -> impl IntoView {
 
                         // Always surface the error as a block for visibility.
                         let err_id = next_id();
-                        set_blocks.update(|bs| bs.push(MessageBlock::Error {
-                            id: err_id,
-                            message,
-                            http_code,
-                        }));
+                        set_blocks.update(|bs| {
+                            bs.push(MessageBlock::Error {
+                                id: err_id,
+                                message,
+                                http_code,
+                            })
+                        });
 
                         // Only tear down the stream for truly fatal errors.
                         if is_fatal {
@@ -2746,24 +3377,25 @@ fn ChatPage() -> impl IntoView {
                     let active_listeners_native_err = active_listeners;
                     let stream_completed_nat = stream_completed.clone();
                     let do_finalize_nat = do_finalize.clone();
-                    let native_err_closure = Closure::<dyn FnMut(_)>::new(move |_event: web_sys::Event| {
-                        // Finalize if the stream wasn't already completed.
-                        // We intentionally do NOT push an Error block here — the native
-                        // onerror fires on transport-level disconnects AND when we call
-                        // es.close() ourselves after a normal idle/done sequence. Any
-                        // server-sent errors already arrive via the named "error" SSE
-                        // event handler above.  Pushing "Connection to agent lost" from
-                        // here causes false positives after every normal completion.
-                        if !stream_completed_nat.get() {
-                            do_finalize_nat();
-                        }
-                        active_es_native_err.update_value(|opt_es| {
-                            if let Some(es) = opt_es.take() {
-                                es.close();
+                    let native_err_closure =
+                        Closure::<dyn FnMut(_)>::new(move |_event: web_sys::Event| {
+                            // Finalize if the stream wasn't already completed.
+                            // We intentionally do NOT push an Error block here — the native
+                            // onerror fires on transport-level disconnects AND when we call
+                            // es.close() ourselves after a normal idle/done sequence. Any
+                            // server-sent errors already arrive via the named "error" SSE
+                            // event handler above.  Pushing "Connection to agent lost" from
+                            // here causes false positives after every normal completion.
+                            if !stream_completed_nat.get() {
+                                do_finalize_nat();
                             }
+                            active_es_native_err.update_value(|opt_es| {
+                                if let Some(es) = opt_es.take() {
+                                    es.close();
+                                }
+                            });
+                            active_listeners_native_err.set_value(None);
                         });
-                        active_listeners_native_err.set_value(None);
-                    });
                     es.set_onerror(Some(native_err_closure.as_ref().unchecked_ref()));
                     // Store the closure in a StoredValue so it lives exactly as long as the
                     // reactive owner, preventing "disposed reactive value" panics from a
@@ -2776,6 +3408,7 @@ fn ChatPage() -> impl IntoView {
                         EventListener::new(target, "thought", on_thought),
                         EventListener::new(target, "status", on_status),
                         EventListener::new(target, "tool_start", on_tool_start),
+                        EventListener::new(target, "resolver_trace", on_resolver_trace),
                         EventListener::new(target, "tool_result", on_tool_result),
                         EventListener::new(target, "question", on_question),
                         EventListener::new(target, "confirm", on_confirm),
@@ -2804,16 +3437,19 @@ fn ChatPage() -> impl IntoView {
     // Resolved paths from a showDirectoryPicker() name lookup
     let (resolve_results, set_resolve_results) = signal(Vec::<String>::new());
 
-    // Apply workspace path: POST /workspace and update UI state
-    let apply_workspace = move |_path: String| {
+    let apply_workspace_action = Callback::new(move |(path, action): (String, String)| {
+        let _ = (&path, &action);
         #[cfg(feature = "hydrate")]
         {
-            let path = _path;
             let session_id = active_session_id.get_untracked().unwrap_or_default();
             spawn_local(async move {
                 let agent_url = get_agent_server_url();
                 match gloo_net::http::Request::post(&format!("{}/workspace", agent_url))
-                    .json(&serde_json::json!({ "session_id": session_id, "path": path }))
+                    .json(&serde_json::json!({
+                        "session_id": session_id,
+                        "path": path,
+                        "action": action,
+                    }))
                     .unwrap()
                     .send()
                     .await
@@ -2821,15 +3457,25 @@ fn ChatPage() -> impl IntoView {
                     Ok(resp) => {
                         if resp.ok() {
                             if let Ok(body) = resp.json::<serde_json::Value>().await {
-                                let ws = body["workspace"].as_str().unwrap_or("").to_string();
-                                set_workspace_path.set(Some(ws));
+                                set_workspace_path
+                                    .set(body["active_cwd"].as_str().map(str::to_string));
+                                set_workspace_roots.set(
+                                    body["roots"]
+                                        .as_array()
+                                        .into_iter()
+                                        .flatten()
+                                        .filter_map(|root| root.as_str().map(str::to_string))
+                                        .collect(),
+                                );
                                 set_show_open_folder.set(false);
                                 set_open_folder_error.set(None);
                                 set_resolve_results.set(Vec::new());
-                                set_blocks.set(Vec::new());
                             }
                         } else if let Ok(body) = resp.json::<serde_json::Value>().await {
-                            let err = body["error"].as_str().unwrap_or("Unknown error").to_string();
+                            let err = body["error"]
+                                .as_str()
+                                .unwrap_or("Unknown error")
+                                .to_string();
                             set_open_folder_error.set(Some(err));
                             set_show_open_folder.set(true);
                         }
@@ -2841,6 +3487,10 @@ fn ChatPage() -> impl IntoView {
                 }
             });
         }
+    });
+    let apply_workspace = {
+        let apply_workspace_action = apply_workspace_action.clone();
+        move |path: String| apply_workspace_action.run((path, "add".to_string()))
     };
 
     // Open the browser-native folder picker via showDirectoryPicker(),
@@ -2855,7 +3505,8 @@ fn ChatPage() -> impl IntoView {
 
                 // Call window.showDirectoryPicker() via JS reflection
                 let window = web_sys::window().expect("no global window");
-                let picker_fn = js_sys::Reflect::get(&window, &JsValue::from_str("showDirectoryPicker")).ok();
+                let picker_fn =
+                    js_sys::Reflect::get(&window, &JsValue::from_str("showDirectoryPicker")).ok();
                 let Some(picker_fn) = picker_fn else {
                     // Browser doesn't support showDirectoryPicker — show manual modal
                     set_show_open_folder.set(true);
@@ -2867,9 +3518,15 @@ fn ChatPage() -> impl IntoView {
                 };
 
                 // Show the OS-native folder picker (this blocks until user picks or cancels)
-                let promise = match func.call0(&window).and_then(|v| v.dyn_into::<js_sys::Promise>()) {
+                let promise = match func
+                    .call0(&window)
+                    .and_then(|v| v.dyn_into::<js_sys::Promise>())
+                {
                     Ok(p) => p,
-                    Err(_) => { set_show_open_folder.set(true); return; }
+                    Err(_) => {
+                        set_show_open_folder.set(true);
+                        return;
+                    }
                 };
 
                 let handle = match JsFuture::from(promise).await {
@@ -2889,7 +3546,9 @@ fn ChatPage() -> impl IntoView {
                 }
 
                 // Ask backend to resolve name → full path(s) via `find`
-                let name_enc = js_sys::encode_uri_component(&name).as_string().unwrap_or_else(|| name.clone());
+                let name_enc = js_sys::encode_uri_component(&name)
+                    .as_string()
+                    .unwrap_or_else(|| name.clone());
                 let url = format!("{}/resolve/folder?name={}", agent_url, name_enc);
 
                 match gloo_net::http::Request::get(&url).send().await {
@@ -2942,12 +3601,55 @@ fn ChatPage() -> impl IntoView {
         #[cfg(feature = "hydrate")]
         {
             let path = open_folder_input.get_untracked();
-            if path.trim().is_empty() { return; }
+            if path.trim().is_empty() {
+                return;
+            }
             apply_workspace(path);
         }
     };
 
     let on_keydown = move |ev: leptos::ev::KeyboardEvent| {
+        let slash_commands = matching_slash_commands(&input_text.get_untracked());
+        let slash_menu_open = !slash_menu_dismissed.get_untracked() && !slash_commands.is_empty();
+        if slash_menu_open {
+            match ev.key().as_str() {
+                "ArrowDown" => {
+                    ev.prevent_default();
+                    set_slash_command_index.update(|index| {
+                        *index = (*index + 1) % slash_commands.len();
+                    });
+                    return;
+                }
+                "ArrowUp" => {
+                    ev.prevent_default();
+                    set_slash_command_index.update(|index| {
+                        *index = if *index == 0 {
+                            slash_commands.len() - 1
+                        } else {
+                            *index - 1
+                        };
+                    });
+                    return;
+                }
+                "Enter" | "Tab" => {
+                    ev.prevent_default();
+                    let index = slash_command_index.get_untracked() % slash_commands.len();
+                    set_input_text.set(slash_commands[index].command.to_string());
+                    set_slash_menu_dismissed.set(true);
+                    if let Some(textarea) = textarea_ref.get() {
+                        textarea.focus().ok();
+                    }
+                    return;
+                }
+                "Escape" => {
+                    ev.prevent_default();
+                    set_slash_menu_dismissed.set(true);
+                    return;
+                }
+                _ => {}
+            }
+        }
+
         if ev.key() == "Enter" && !ev.shift_key() {
             ev.prevent_default();
             do_send();
@@ -3020,6 +3722,51 @@ fn ChatPage() -> impl IntoView {
                             }
                         </div>
                     </Show>
+                    <Show when=move || { workspace_roots.get().len() > 1 }>
+                        <div class="space-y-1 pt-1">
+                            <div class="px-2 text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-600">
+                                "Workspace roots"
+                            </div>
+                            <For
+                                each=move || workspace_roots.get()
+                                key=|root| root.clone()
+                                let:root
+                            >
+                                {
+                                    let activate_path = root.clone();
+                                    let remove_path = root.clone();
+                                    let activate = apply_workspace_action.clone();
+                                    let remove = apply_workspace_action.clone();
+                                    let active_root = root.clone();
+                                    view! {
+                                        <div class=move || format!(
+                                            "group flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10px] font-mono {}",
+                                            if workspace_path.get().as_deref() == Some(active_root.as_str()) {
+                                                "border-emerald-300/60 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/20 dark:text-emerald-400"
+                                            } else {
+                                                "border-gray-200 bg-white/50 text-gray-500 dark:border-gray-800 dark:bg-black/10 dark:text-gray-500"
+                                            }
+                                        )>
+                                            <button
+                                                class="min-w-0 flex-1 truncate text-left"
+                                                title=root.clone()
+                                                on:click=move |_| activate.run((activate_path.clone(), "activate".to_string()))
+                                            >
+                                                {shorten_path(&root)}
+                                            </button>
+                                            <button
+                                                class="rounded px-1 text-gray-400 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100"
+                                                title="Remove root"
+                                                on:click=move |_| remove.run((remove_path.clone(), "remove".to_string()))
+                                            >
+                                                "×"
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            </For>
+                        </div>
+                    </Show>
                 </div>
 
                 // Recent Chats Scroll Area
@@ -3038,7 +3785,7 @@ fn ChatPage() -> impl IntoView {
                             let sid_del = sess.id.clone();
                             let sid_active = sid.clone();
                             let is_active = move || active_session_id.get() == Some(sid_active.clone());
-                            
+
 
 
                             view! {
@@ -3120,7 +3867,7 @@ fn ChatPage() -> impl IntoView {
                                             };
                                             let do_start_edit_dbl = do_start_edit.clone();
                                             let sid_del_btn = sid_del.clone();
-                                            
+
                                             view! {
                                                 <div class="flex items-center gap-2 truncate w-full" on:dblclick=do_start_edit_dbl>
                                                     <svg class="w-4 h-4 flex-shrink-0 text-gray-400 dark:text-gray-500 group-hover:text-gray-500 dark:group-hover:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3244,6 +3991,63 @@ fn ChatPage() -> impl IntoView {
                                 </svg>
                                 <span class="hidden sm:inline">"Status Hub"</span>
                             </button>
+
+                            <div class="relative">
+                                <button
+                                    on:click=move |ev| {
+                                        ev.stop_propagation();
+                                        set_export_menu_open.update(|o| *o = !*o);
+                                    }
+                                    disabled=move || active_session_id.get().is_none()
+                                    class=move || {
+                                        let active = if export_menu_open.get() {
+                                            "text-blue-500 bg-blue-500/10 border-blue-500/20"
+                                        } else {
+                                            "text-gray-500 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800 border-transparent"
+                                        };
+                                        let disabled = if active_session_id.get().is_none() {
+                                            " opacity-50 cursor-not-allowed"
+                                        } else {
+                                            ""
+                                        };
+                                        format!("p-2 rounded-lg border text-xs font-medium transition-all duration-200 flex items-center gap-1.5{disabled} {}", active)
+                                    }
+                                    title="Export session"
+                                >
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                    </svg>
+                                    <span class="hidden sm:inline">"Export"</span>
+                                </button>
+                                <Show when=move || export_menu_open.get()>
+                                    <div
+                                        class="absolute right-0 top-full mt-1.5 w-44 bg-white dark:bg-[#2a2a2a] border border-[#e5e5e7] dark:border-[#3a3a3a] rounded-lg shadow-lg overflow-hidden z-20"
+                                        on:click=move |ev| ev.stop_propagation()
+                                    >
+                                        <button
+                                            on:click=move |_| do_export("txt")
+                                            class="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-zinc-700 flex items-center justify-between"
+                                        >
+                                            <span>"Plain text"</span>
+                                            <span class="text-[10px] text-gray-400 font-mono">".txt"</span>
+                                        </button>
+                                        <button
+                                            on:click=move |_| do_export("md")
+                                            class="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-zinc-700 flex items-center justify-between border-t border-[#e5e5e7] dark:border-[#3a3a3a]"
+                                        >
+                                            <span>"Markdown"</span>
+                                            <span class="text-[10px] text-gray-400 font-mono">".md"</span>
+                                        </button>
+                                        <button
+                                            on:click=move |_| do_export("json")
+                                            class="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-zinc-700 flex items-center justify-between border-t border-[#e5e5e7] dark:border-[#3a3a3a]"
+                                        >
+                                            <span>"JSON"</span>
+                                            <span class="text-[10px] text-gray-400 font-mono">".json"</span>
+                                        </button>
+                                    </div>
+                                </Show>
+                            </div>
 
                             <div class="flex items-center gap-2">
                                 <div class={move || {
@@ -3504,12 +4308,72 @@ fn ChatPage() -> impl IntoView {
                             }}
                         </Show>
 
+                        {move || {
+                            let commands = matching_slash_commands(&input_text.get());
+                            if slash_menu_dismissed.get() || commands.is_empty() || is_streaming.get() {
+                                return ().into_any();
+                            }
+
+                            let selected = slash_command_index.get() % commands.len();
+                            view! {
+                                <div class="mb-2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#242424]">
+                                    <div class="border-b border-gray-100 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-700 dark:text-gray-500">
+                                        "Commands"
+                                    </div>
+                                    <div class="max-h-72 overflow-y-auto p-1.5">
+                                        {commands.into_iter().enumerate().map(|(index, item)| {
+                                            let command = item.command;
+                                            let is_selected = index == selected;
+                                            view! {
+                                                <button
+                                                    type="button"
+                                                    on:mousedown=move |ev| {
+                                                        ev.prevent_default();
+                                                        set_input_text.set(command.to_string());
+                                                        set_slash_command_index.set(index);
+                                                        set_slash_menu_dismissed.set(true);
+                                                        if let Some(textarea) = textarea_ref.get() {
+                                                            textarea.focus().ok();
+                                                        }
+                                                    }
+                                                    class=if is_selected {
+                                                        "flex w-full items-start gap-3 rounded-xl bg-gray-100 px-3 py-2.5 text-left dark:bg-gray-700/60"
+                                                    } else {
+                                                        "flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                                                    }
+                                                >
+                                                    <code class="min-w-32 pt-0.5 text-xs font-semibold text-gray-900 dark:text-gray-100">
+                                                        {item.command}
+                                                    </code>
+                                                    <span class="min-w-0">
+                                                        <span class="block text-xs font-medium text-gray-700 dark:text-gray-200">
+                                                            {item.label}
+                                                        </span>
+                                                        <span class="mt-0.5 block text-[11px] leading-4 text-gray-500 dark:text-gray-400">
+                                                            {item.description}
+                                                        </span>
+                                                    </span>
+                                                </button>
+                                            }
+                                        }).collect::<Vec<_>>()}
+                                    </div>
+                                    <div class="flex gap-3 border-t border-gray-100 px-4 py-2 text-[10px] text-gray-400 dark:border-gray-700 dark:text-gray-500">
+                                        <span>"↑↓ navigate"</span>
+                                        <span>"Enter select"</span>
+                                        <span>"Esc close"</span>
+                                    </div>
+                                </div>
+                            }.into_any()
+                        }}
+
                         <div class="relative flex items-end bg-[#f4f4f4] dark:bg-[#2f2f2f] rounded-3xl p-2 border border-transparent focus-within:border-gray-300 dark:focus-within:border-gray-700 transition-colors">
                             <textarea
                                 node_ref=textarea_ref
                                 prop:value=move || input_text.get()
                                 on:input=move |ev| {
                                     set_input_text.set(event_target_value(&ev));
+                                    set_slash_command_index.set(0);
+                                    set_slash_menu_dismissed.set(false);
                                     #[cfg(feature = "hydrate")]
                                     {
                                         use wasm_bindgen::JsCast;
@@ -3722,7 +4586,6 @@ fn ChatPage() -> impl IntoView {
     }
 }
 
-
 /// 404 - Not Found
 #[component]
 fn NotFound() -> impl IntoView {
@@ -3811,8 +4674,11 @@ pub async fn send_message(message: String) -> Result<ChatMessage, ServerFnError<
         .unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
 
     // Load chat history from KV store
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
-    let history: Vec<ChatMessage> = match store.get_json::<Vec<ChatMessage>>("chat_messages").await {
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
+    let history: Vec<ChatMessage> = match store.get_json::<Vec<ChatMessage>>("chat_messages").await
+    {
         Ok(Some(msgs)) => msgs,
         _ => Vec::new(),
     };
@@ -3896,7 +4762,11 @@ fn parse_url_parts(url: &str) -> (String, String) {
     };
 
     // Authority is everything up to the first /
-    let authority = rest.split('/').next().unwrap_or("127.0.0.1:8080").to_string();
+    let authority = rest
+        .split('/')
+        .next()
+        .unwrap_or("127.0.0.1:8080")
+        .to_string();
 
     (scheme, authority)
 }
@@ -3904,7 +4774,9 @@ fn parse_url_parts(url: &str) -> (String, String) {
 /// Get all chat messages from the KV store.
 #[server(prefix = "/api")]
 pub async fn get_messages() -> Result<Vec<ChatMessage>, ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
     match store.get_json::<Vec<ChatMessage>>("chat_messages").await {
         Ok(Some(msgs)) => Ok(msgs),
         Ok(None) => Ok(Vec::new()),
@@ -3918,7 +4790,9 @@ pub async fn get_messages() -> Result<Vec<ChatMessage>, ServerFnError<String>> {
 /// Clear all chat messages from the KV store.
 #[server(prefix = "/api")]
 pub async fn clear_messages() -> Result<(), ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
     let _ = store.delete("chat_messages").await;
     Ok(())
 }
@@ -3934,30 +4808,45 @@ fn render_markdown(markdown: &str, workspace_path: Option<&str>, agent_server_ur
     let mapped = parser.map(|event| {
         match event {
             pulldown_cmark::Event::Start(pulldown_cmark::Tag::Image {
-                link_type, dest_url, title, id,
+                link_type,
+                dest_url,
+                title,
+                id,
             }) => {
                 let url_str = dest_url.as_ref();
-                let rewritten = if url_str.starts_with("http://") || url_str.starts_with("https://") {
+                let rewritten = if url_str.starts_with("http://") || url_str.starts_with("https://")
+                {
                     // Fully qualified URL → leave alone
                     dest_url
                 } else if url_str.starts_with('/') {
                     // Absolute filesystem path → route through /media directly
                     let enc = percent_encode_path(url_str);
-                    format!("{}/media?path={}", agent_server_url.trim_end_matches('/'), enc)
-                        .into()
+                    format!(
+                        "{}/media?path={}",
+                        agent_server_url.trim_end_matches('/'),
+                        enc
+                    )
+                    .into()
                 } else {
                     // Relative path → prepend workspace, then route through /media
                     if let Some(ws) = workspace_path {
                         let abs = format!("{}/{}", ws.trim_end_matches('/'), url_str);
                         let enc = percent_encode_path(&abs);
-                        format!("{}/media?path={}", agent_server_url.trim_end_matches('/'), enc)
-                            .into()
+                        format!(
+                            "{}/media?path={}",
+                            agent_server_url.trim_end_matches('/'),
+                            enc
+                        )
+                        .into()
                     } else {
                         dest_url
                     }
                 };
                 pulldown_cmark::Event::Start(pulldown_cmark::Tag::Image {
-                    link_type, dest_url: rewritten, title, id,
+                    link_type,
+                    dest_url: rewritten,
+                    title,
+                    id,
                 })
             }
             other => other,
@@ -3982,7 +4871,8 @@ fn extract_image_paths_from_result(result: Option<&serde_json::Value>) -> Vec<St
 
     // Strategy 1: structured image_paths array
     if let Some(arr) = res.get("image_paths").and_then(|v| v.as_array()) {
-        let paths: Vec<String> = arr.iter()
+        let paths: Vec<String> = arr
+            .iter()
             .filter_map(|p| p.as_str().map(String::from))
             .filter(|p| !p.is_empty())
             .collect();
@@ -3992,7 +4882,8 @@ fn extract_image_paths_from_result(result: Option<&serde_json::Value>) -> Vec<St
     }
 
     // Strategy 2: scan text for absolute paths ending in image extensions
-    let text = res.as_str()
+    let text = res
+        .as_str()
         .or_else(|| res.get("text").and_then(|v| v.as_str()))
         .unwrap_or("");
 
@@ -4003,11 +4894,17 @@ fn extract_image_paths_from_result(result: Option<&serde_json::Value>) -> Vec<St
     let image_extensions = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"];
     text.split_whitespace()
         .filter(|word| {
-            let w = word.trim_matches(|c: char| c == '"' || c == '\'' || c == ',' || c == '[' || c == ']');
+            let w = word
+                .trim_matches(|c: char| c == '"' || c == '\'' || c == ',' || c == '[' || c == ']');
             w.starts_with('/')
-                && image_extensions.iter().any(|ext| w.to_lowercase().ends_with(ext))
+                && image_extensions
+                    .iter()
+                    .any(|ext| w.to_lowercase().ends_with(ext))
         })
-        .map(|word| word.trim_matches(|c: char| c == '"' || c == '\'' || c == ',' || c == '[' || c == ']').to_string())
+        .map(|word| {
+            word.trim_matches(|c: char| c == '"' || c == '\'' || c == ',' || c == '[' || c == ']')
+                .to_string()
+        })
         .collect()
 }
 
@@ -4019,11 +4916,14 @@ pub async fn save_chat_turn(
     thinking: Option<String>,
     tool_calls: Option<Vec<ClientToolCall>>,
 ) -> Result<(), ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
-    let mut history: Vec<ChatMessage> = match store.get_json::<Vec<ChatMessage>>("chat_messages").await {
-        Ok(Some(msgs)) => msgs,
-        _ => Vec::new(),
-    };
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut history: Vec<ChatMessage> =
+        match store.get_json::<Vec<ChatMessage>>("chat_messages").await {
+            Ok(Some(msgs)) => msgs,
+            _ => Vec::new(),
+        };
 
     let next_id = history.iter().map(|m| m.id).max().unwrap_or(0) + 1;
     let now = std::time::SystemTime::now()
@@ -4060,7 +4960,9 @@ pub async fn save_chat_turn(
 /// List all chat sessions.
 #[server(prefix = "/api")]
 pub async fn list_sessions() -> Result<Vec<SessionMeta>, ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Check if session_index exists, if not, migrate legacy
     let index_exists = store.exists("session_index").await.unwrap_or(false);
@@ -4069,8 +4971,13 @@ pub async fn list_sessions() -> Result<Vec<SessionMeta>, ServerFnError<String>> 
         if legacy_exists {
             migrate_legacy_messages(&store).await?;
         } else {
-            let empty = SessionIndex { sessions: Vec::new() };
-            store.set_json("session_index", &empty).await.map_err(|e| ServerFnError::ServerError(e.to_string()))?;
+            let empty = SessionIndex {
+                sessions: Vec::new(),
+            };
+            store
+                .set_json("session_index", &empty)
+                .await
+                .map_err(|e| ServerFnError::ServerError(e.to_string()))?;
         }
     }
 
@@ -4136,16 +5043,23 @@ async fn migrate_legacy_messages(
 /// Create a new session.
 #[server(prefix = "/api")]
 pub async fn create_session(title: Option<String>) -> Result<String, ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
     let mut idx = match store.get_json::<SessionIndex>("session_index").await {
         Ok(Some(idx)) => idx,
-        _ => SessionIndex { sessions: Vec::new() },
+        _ => SessionIndex {
+            sessions: Vec::new(),
+        },
     };
 
-    let session_id = format!("sess_{}", std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis());
+    let session_id = format!(
+        "sess_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+    );
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -4160,10 +5074,16 @@ pub async fn create_session(title: Option<String>) -> Result<String, ServerFnErr
     };
 
     idx.sessions.insert(0, meta);
-    store.set_json("session_index", &idx).await.map_err(|e| ServerFnError::ServerError(e.to_string()))?;
+    store
+        .set_json("session_index", &idx)
+        .await
+        .map_err(|e| ServerFnError::ServerError(e.to_string()))?;
 
     let session = ChatSession::new(session_id.clone());
-    store.set_json(format!("session_{}", session_id), &session).await.map_err(|e| ServerFnError::ServerError(e.to_string()))?;
+    store
+        .set_json(format!("session_{}", session_id), &session)
+        .await
+        .map_err(|e| ServerFnError::ServerError(e.to_string()))?;
 
     Ok(session_id)
 }
@@ -4171,14 +5091,21 @@ pub async fn create_session(title: Option<String>) -> Result<String, ServerFnErr
 /// Delete a session.
 #[server(prefix = "/api")]
 pub async fn delete_session(session_id: String) -> Result<(), ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
     let mut idx = match store.get_json::<SessionIndex>("session_index").await {
         Ok(Some(idx)) => idx,
-        _ => SessionIndex { sessions: Vec::new() },
+        _ => SessionIndex {
+            sessions: Vec::new(),
+        },
     };
 
     idx.sessions.retain(|s| s.id != session_id);
-    store.set_json("session_index", &idx).await.map_err(|e| ServerFnError::ServerError(e.to_string()))?;
+    store
+        .set_json("session_index", &idx)
+        .await
+        .map_err(|e| ServerFnError::ServerError(e.to_string()))?;
 
     let _ = store.delete(&format!("session_{}", session_id)).await;
     Ok(())
@@ -4186,8 +5113,13 @@ pub async fn delete_session(session_id: String) -> Result<(), ServerFnError<Stri
 
 /// Rename a session.
 #[server(prefix = "/api")]
-pub async fn rename_session(session_id: String, new_title: String) -> Result<(), ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
+pub async fn rename_session(
+    session_id: String,
+    new_title: String,
+) -> Result<(), ServerFnError<String>> {
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Update the session detail key
     let session_key = format!("session_{}", session_id);
@@ -4207,7 +5139,9 @@ pub async fn rename_session(session_id: String, new_title: String) -> Result<(),
     // Update the session meta inside the index
     let mut idx = match store.get_json::<SessionIndex>("session_index").await {
         Ok(Some(idx)) => idx,
-        _ => SessionIndex { sessions: Vec::new() },
+        _ => SessionIndex {
+            sessions: Vec::new(),
+        },
     };
 
     if let Some(pos) = idx.sessions.iter().position(|s| s.id == session_id) {
@@ -4226,12 +5160,18 @@ pub async fn rename_session(session_id: String, new_title: String) -> Result<(),
     Ok(())
 }
 
-
 /// Get all message blocks for a session.
 #[server(prefix = "/api")]
-pub async fn get_session_blocks(session_id: String) -> Result<Vec<MessageBlock>, ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
-    match store.get_json::<ChatSession>(&format!("session_{}", session_id)).await {
+pub async fn get_session_blocks(
+    session_id: String,
+) -> Result<Vec<MessageBlock>, ServerFnError<String>> {
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
+    match store
+        .get_json::<ChatSession>(&format!("session_{}", session_id))
+        .await
+    {
         Ok(Some(sess)) => Ok(sess.blocks),
         _ => Ok(Vec::new()),
     }
@@ -4239,9 +5179,17 @@ pub async fn get_session_blocks(session_id: String) -> Result<Vec<MessageBlock>,
 
 /// Save/update all blocks for a session, and auto-update title.
 #[server(prefix = "/api", input = leptos::server_fn::codec::Json)]
-pub async fn save_turn_blocks(session_id: String, blocks: Vec<MessageBlock>) -> Result<(), ServerFnError<String>> {
-    let store = spin_sdk::key_value::Store::open_default().await.map_err(|e| e.to_string())?;
-    let mut sess = match store.get_json::<ChatSession>(&format!("session_{}", session_id)).await {
+pub async fn save_turn_blocks(
+    session_id: String,
+    blocks: Vec<MessageBlock>,
+) -> Result<(), ServerFnError<String>> {
+    let store = spin_sdk::key_value::Store::open_default()
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut sess = match store
+        .get_json::<ChatSession>(&format!("session_{}", session_id))
+        .await
+    {
         Ok(Some(s)) => s,
         _ => ChatSession::new(session_id.clone()),
     };
@@ -4281,12 +5229,17 @@ pub async fn save_turn_blocks(session_id: String, blocks: Vec<MessageBlock>) -> 
         }
     }
 
-    store.set_json(format!("session_{}", session_id), &sess).await.map_err(|e| ServerFnError::ServerError(e.to_string()))?;
+    store
+        .set_json(format!("session_{}", session_id), &sess)
+        .await
+        .map_err(|e| ServerFnError::ServerError(e.to_string()))?;
 
     // Also update session_index
     let mut idx = match store.get_json::<SessionIndex>("session_index").await {
         Ok(Some(idx)) => idx,
-        _ => SessionIndex { sessions: Vec::new() },
+        _ => SessionIndex {
+            sessions: Vec::new(),
+        },
     };
 
     if let Some(pos) = idx.sessions.iter().position(|s| s.id == session_id) {
@@ -4299,15 +5252,21 @@ pub async fn save_turn_blocks(session_id: String, blocks: Vec<MessageBlock>) -> 
         idx.sessions.insert(0, meta);
     } else {
         // Fallback: create index entry if missing
-        idx.sessions.insert(0, SessionMeta {
-            id: session_id,
-            title: sess.title.clone(),
-            created_at: sess.created_at,
-            updated_at: now,
-        });
+        idx.sessions.insert(
+            0,
+            SessionMeta {
+                id: session_id,
+                title: sess.title.clone(),
+                created_at: sess.created_at,
+                updated_at: now,
+            },
+        );
     }
 
-    store.set_json("session_index", &idx).await.map_err(|e| ServerFnError::ServerError(e.to_string()))?;
+    store
+        .set_json("session_index", &idx)
+        .await
+        .map_err(|e| ServerFnError::ServerError(e.to_string()))?;
 
     Ok(())
 }
@@ -4329,7 +5288,9 @@ fn get_agent_server_url() -> String {
 
 #[cfg(feature = "hydrate")]
 fn get_agent_server_url_encoded(val: &str) -> String {
-    js_sys::encode_uri_component(val).as_string().unwrap_or_default()
+    js_sys::encode_uri_component(val)
+        .as_string()
+        .unwrap_or_default()
 }
 
 /// Returns the agent server URL, compiling on both SSR and hydrate targets.
@@ -4358,8 +5319,7 @@ fn percent_encode_path(input: &str) -> String {
     let mut encoded = String::with_capacity(input.len());
     for byte in input.as_bytes() {
         match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9'
-            | b'-' | b'_' | b'.' | b'~' | b'/' => {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
                 encoded.push(*byte as char);
             }
             _ => {
@@ -4377,7 +5337,10 @@ mod tests {
     #[test]
     fn test_percent_encode_path() {
         assert_eq!(percent_encode_path("foo/bar.png"), "foo/bar.png");
-        assert_eq!(percent_encode_path("foo space/bar.png"), "foo%20space/bar.png");
+        assert_eq!(
+            percent_encode_path("foo space/bar.png"),
+            "foo%20space/bar.png"
+        );
     }
 
     #[test]
@@ -4392,7 +5355,8 @@ mod tests {
 
     #[test]
     fn test_render_markdown_rewrite_absolute_filesystem() {
-        let markdown = "![Core Dragon](/Users/uriah/.gemini/antigravity/brain/abc123/dragon_logo_core.png)";
+        let markdown =
+            "![Core Dragon](/Users/uriah/.gemini/antigravity/brain/abc123/dragon_logo_core.png)";
         let workspace = Some("/Users/uriah/workspace");
         let agent_url = "http://127.0.0.1:8080";
         let html = render_markdown(markdown, workspace, agent_url);
@@ -4423,7 +5387,7 @@ mod tests {
     fn test_extract_image_paths_empty_array_fallback_text() {
         // When image_paths is empty, fall back to scanning the string value
         let result = serde_json::Value::String(
-            "Generated image saved to /Users/uriah/brain/dragon.png successfully".to_string()
+            "Generated image saved to /Users/uriah/brain/dragon.png successfully".to_string(),
         );
         let paths = extract_image_paths_from_result(Some(&result));
         assert_eq!(paths, vec!["/Users/uriah/brain/dragon.png"]);

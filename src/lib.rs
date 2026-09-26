@@ -64,6 +64,7 @@ pub mod connection;
 pub mod context;
 pub mod conversation;
 pub mod error;
+pub mod export;
 pub mod hooks;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod local;

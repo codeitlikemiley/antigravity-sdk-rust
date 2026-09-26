@@ -316,6 +316,125 @@ let conversation = Conversation::new(any_connection, Some(0));
 let conversation = Conversation::new(any_connection, None);
 ```
 
+## Session Export
+
+A running conversation accumulates user prompts, model reasoning, tool
+calls, tool results, and errors. To hand that history to an AI agent for
+debugging, or to archive it for later review, use the session export
+APIs.
+
+Three output formats are supported, all driven by the same
+[`ExportOptions`](https://docs.rs/antigravity-sdk-rust/latest/antigravity_sdk_rust/export/struct.ExportOptions.html)
+struct:
+
+| Format | Constant | Use case |
+|--------|----------|----------|
+| Plain text | `ExportFormat::PlainText` (default) | Easy for both humans and AI agents to read. |
+| Markdown | `ExportFormat::Markdown` | Renders well in any markdown viewer. Thinking blocks collapse inside `<details>`. |
+| JSON | `ExportFormat::Json` | Structured dump for programmatic consumption. |
+
+### Quick start
+
+```rust,no_run
+use antigravity_sdk_rust::agent::Agent;
+
+#[tokio::main]
+async fn main() -> Result<(), anyhow::Error> {
+    let agent = Agent::builder()
+        .allow_all()
+        .build()
+        .start()
+        .await?;
+
+    let _ = agent.chat("What files are here?").await?;
+
+    // Default: plain text, includes thinking + tool args + token footer.
+    agent.export_to_file("./debug/session.txt").await?;
+
+    agent.stop().await?;
+    Ok(())
+}
+```
+
+### API surface
+
+#### On `Conversation`
+
+| Method | Description |
+|--------|-------------|
+| `export_text() -> String` | Render the full session as plain text. |
+| `export_text_with_options(opts: ExportOptions) -> String` | Render with custom options. |
+| `export_to_file(path)` | Render and write to a file (creates parent dirs). |
+| `export_to_file_with_options(path, opts)` | Same, with custom options. |
+| `user_prompts() -> Vec<String>` | Read back the recorded user prompts. |
+
+#### On `Agent<Started>`
+
+The agent re-exports the same four methods for ergonomics, so the common
+case of `agent.export_to_file(path)` does not require reaching for the
+inner `Conversation`.
+
+### `ExportOptions`
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `format` | `PlainText` | Output encoding. |
+| `include_thinking` | `true` | Emit `[Thinking]:` blocks. |
+| `include_tool_args` | `true` | Emit the JSON `args` payload of tool calls. |
+| `include_token_usage` | `true` | Append a footer with `conversation_id` and cumulative token counts. |
+| `header_text` | `None` | Optional banner prepended to the document. |
+| `pretty_json` | `true` | When `false`, emit compact JSON. |
+
+### Sample plain-text output
+
+```text
+=== Turn 1 ===
+
+[User]: What files are here?
+
+[Thinking]: The user wants a directory listing.
+
+[Tool Call: LIST_DIR]
+  Args: {
+  "path": "."
+}
+
+[Tool Result: LIST_DIR]
+{
+  "files": ["README.md", "src"]
+}
+
+[Assistant]: I see README.md and a src directory.
+
+---
+Conversation: abc-123
+Turns: 1
+Tokens: 12 prompt, 35 response, 47 total, 8 thinking, 0 cached
+```
+
+### How tool results are captured
+
+Two shapes are handled transparently:
+
+- **Harness-driven tools** (built-in tools like `LIST_DIR`): the call
+  arguments live in `step.tool_calls[0].args` and the result text in
+  `step.content`. The export emits a `ToolCall` event with the args
+  *and* a `ToolResult` event with the content, so both inputs and
+  outputs are visible.
+- **Client-side tools** (custom `ToolRunner` tools): the synthetic
+  `Done` step puts the result in `step.tool_calls[0].args` (and a
+  placeholder tool name in `step.content`). The export detects this
+  shape — `step.content == tool_calls[0].name` — and emits a single
+  `ToolResult` event sourced from `args`.
+
+### Building the export yourself
+
+If you want full control over the rendering, the lower-level
+[`render_conversation`](https://docs.rs/antigravity-sdk-rust/latest/antigravity_sdk_rust/export/fn.render_conversation.html)
+function takes a borrowed [`ConversationView`](https://docs.rs/antigravity-sdk-rust/latest/antigravity_sdk_rust/export/struct.ConversationView.html)
+and an `ExportOptions`, and returns a `String`. This is the same path
+the `*_with_options` methods use internally.
+
 ## ChatResponse
 
 The complete result returned by `chat_to_completion()`:

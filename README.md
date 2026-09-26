@@ -424,6 +424,54 @@ When custom client-side tools are executed, the SDK connection dynamically gener
 - Emits `DONE` (on success) or `ERROR` (on failure) once execution completes, displaying the results/error on the timeline.
 - To prevent collision with step indices assigned by the harness, client-side tool steps use synthetic indices starting at `50,000`.
 
+### Session Export
+
+Every user prompt, reasoning block, tool call, tool result, and error in a session can be exported to a text file with one call. This is useful for archiving, sharing with humans, or — most importantly — handing the full transcript to another AI agent for debugging.
+
+```rust,no_run
+use antigravity_sdk_rust::agent::Agent;
+use antigravity_sdk_rust::export::{ExportFormat, ExportOptions};
+
+#[tokio::main]
+async fn main() -> Result<(), anyhow::Error> {
+    let agent = Agent::builder()
+        .allow_all()
+        .build()
+        .start()
+        .await?;
+
+    let _ = agent.chat("What files are here?").await?;
+
+    // Plain-text export (default). One chat event per block, easy to skim.
+    agent.export_to_file("./debug/session.txt").await?;
+
+    // Markdown variant with thinking blocks collapsed inside <details>.
+    agent
+        .export_to_file_with_options(
+            "./debug/session.md",
+            ExportOptions { format: ExportFormat::Markdown, ..Default::default() },
+        )
+        .await?;
+
+    // Structured JSON for programmatic consumption.
+    agent
+        .export_to_file_with_options(
+            "./debug/session.json",
+            ExportOptions { format: ExportFormat::Json, ..Default::default() },
+        )
+        .await?;
+
+    agent.stop().await?;
+    Ok(())
+}
+```
+
+Both shapes of tool result are captured transparently: harness-driven
+tools (call args in `tool_calls[0].args`, result text in `step.content`)
+and client-side custom tools (synthetic step with the result in
+`tool_calls[0].args`). See `examples/export_session.rs` for a runnable
+demo and `docs/conversation.md` for the full API.
+
 
 ## Web Integration
 
@@ -444,14 +492,26 @@ cargo leptos serve
 
 For edge/serverless deployments on [Spin](https://github.com/spinframework/spin) (formerly Fermyon Spin, now under Akamai). Since Spin components cannot make outbound TCP/WebSocket connections directly, this target runs in **Sidecar Mode**, where the component communicates via HTTP with a native runner process (`agent_server`):
 
+For the complete TMP-enabled example:
+
+```sh
+just run
+# Open the URL printed by Spin
+```
+
+Type `/` to open the command palette. Generate a schema with
+`/tmp generate rg`, choose a coverage level, then validate it with
+`just tmp-schema-check rg`. Bare `/tmp` enables direct schema-driven command
+mode without a model round trip.
+
+The processes can also be run separately:
+
 ```sh
 # Terminal 1: Start the agent sidecar
-cd examples/agent_server
-GEMINI_API_KEY=your-key cargo run
+just tmp-agent-server
 
 # Terminal 2: Start Spin
-cd examples/leptos_ssr_axum
-spin build --up
+just tmp-web
 # Open http://localhost:3000
 ```
 

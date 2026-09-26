@@ -1,4 +1,5 @@
 use crate::conversation::Conversation;
+use crate::export::ExportOptions;
 use crate::hooks::{DynHook, HookRunner};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::local::LocalConnectionStrategy;
@@ -11,6 +12,7 @@ use crate::types::{
 };
 use anyhow::anyhow;
 use futures_util::future::BoxFuture;
+use std::path::Path;
 use std::sync::Arc;
 
 /// Configuration settings used to customize the behavior and capabilities of an [`Agent`].
@@ -422,6 +424,46 @@ impl Agent<Started> {
     pub async fn stop(&self) -> Result<(), anyhow::Error> {
         self.state.conversation.disconnect().await?;
         Ok(())
+    }
+
+    /// Exports the full session to a file at the given path using default
+    /// [`ExportOptions`].
+    ///
+    /// See [`Conversation::export_to_file`] for details.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if rendering fails or the file cannot be written.
+    pub async fn export_to_file(&self, path: impl AsRef<Path>) -> Result<(), anyhow::Error> {
+        self.state.conversation.export_to_file(path).await
+    }
+
+    /// Exports the full session to a file at the given path using the
+    /// provided [`ExportOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if rendering fails or the file cannot be written.
+    pub async fn export_to_file_with_options(
+        &self,
+        path: impl AsRef<Path>,
+        opts: ExportOptions,
+    ) -> Result<(), anyhow::Error> {
+        self.state
+            .conversation
+            .export_to_file_with_options(path, opts)
+            .await
+    }
+
+    /// Renders the full session to a string using default [`ExportOptions`].
+    pub async fn export_text(&self) -> String {
+        self.state.conversation.export_text().await
+    }
+
+    /// Renders the full session to a string using the provided
+    /// [`ExportOptions`].
+    pub async fn export_text_with_options(&self, opts: ExportOptions) -> String {
+        self.state.conversation.export_text_with_options(opts).await
     }
 }
 
