@@ -1,12 +1,11 @@
 use leptos::config::get_configuration;
 use leptos_wasi::executor::init_wasip3_spawner;
 use leptos_wasi::prelude::Handler;
-use wasip3::http::types::{Request, Response, ErrorCode};
+use wasip3::http::types::{ErrorCode, Request, Response};
 
 use crate::app::{
-    shell, App, ClearMessages, GetMessages, SendMessage, SaveChatTurn,
-    ListSessions, CreateSession, GetSessionBlocks, SaveTurnBlocks, DeleteSession,
-    RenameSession,
+    App, ClearMessages, CreateSession, DeleteSession, GetMessages, GetSessionBlocks, ListSessions,
+    RenameSession, SaveChatTurn, SaveTurnBlocks, SendMessage, shell,
 };
 use crate::types::AgentServerUrl;
 
@@ -30,7 +29,8 @@ impl wasip3::exports::http::handler::Guest for LeptosServer {
         let agent_url = AgentServerUrl(agent_url_val);
 
         // 2. Build and handle request natively
-        let wasi_res = Handler::build(req).await
+        let wasi_res = Handler::build(req)
+            .await
             .map_err(|e| {
                 eprintln!("Error building handler: {:?}", e);
                 ErrorCode::InternalError(None)
@@ -51,7 +51,7 @@ impl wasip3::exports::http::handler::Guest for LeptosServer {
                 move || shell(leptos_options.clone()),
                 move || {
                     leptos::prelude::provide_context(agent_url.clone());
-                }
+                },
             )
             .await
             .map_err(|e| {

@@ -94,8 +94,13 @@ Open `http://localhost:3000` (or the port outputted by Spin) in your web browser
 
 - **Slash Command Palette**: Typing `/` opens a filterable command list. Use
   arrow keys and Enter to select direct TMP commands.
-- **Resolver Choice Shortcuts**: Interactive question options display number
-  keys, and users can enter a value manually when no candidate is correct.
+- **Resolver Choice Shortcuts**: Interactive candidates are searchable, display
+  number keys, suggested matches, qualifiers, and resolver provenance. Manual
+  input appears only when the schema allows freeform values.
+- **Multi-Root Workspaces**: Open Folder appends roots; the sidebar can activate
+  or remove each root without rebuilding the session.
+- **Unified TMP Transactions**: Resolver traces, clarification, approval,
+  execution, and result stay in one expandable TMP card.
 - **Interactive Question Hooks**: Dynamically displays multi-choice options or text input forms within the chat timeline when the agent raises questions.
 - **Confirmation Intercepts**: Interactive approve/deny dialogs pop up when the agent attempts to run commands, edit files, or execute tools controlled by safety policies.
 - **Real-Time Step Logs**: Watch the agent execute its plan step-by-step with collapsible micro-logs showing tool execution details, standard output, and tool statuses.

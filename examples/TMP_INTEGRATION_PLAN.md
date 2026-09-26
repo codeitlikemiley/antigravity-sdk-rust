@@ -22,7 +22,7 @@ dynamic parameter and fails because the directory is not a Git repository.
 
 | Component | Target | TMP responsibility |
 |---|---|---|
-| `examples/agent_server` | Native Rust binary | Registers TMP tools, owns the session workspace, runs schema generation, resolution, and execution |
+| `examples/agent_server` | Native Rust binary | Registers TMP tools, owns multi-root workspace state, routes mapped commands before Gemini, and runs schema generation, resolution, and execution |
 | `examples/leptos_ssr_axum` | `wasm32-wasip2` | Renders TMP tool calls and sends chat input |
 
 Do not add `tmp-core` to `leptos_ssr_axum`. All TMP filesystem and process work
@@ -98,7 +98,9 @@ Runtime variables:
 | `TMP_MCP=1` | Enable TMP MCP tools |
 | `TMP_BIN` | Optional explicit TMP CLI path used for MCP startup and native generation |
 | `TMP_CONFIG_DIR` | Directory containing `config.toml` and `schemas/` |
-| `WORKSPACE_ROOT` | Real project used for context and dynamic resolvers |
+| `WORKSPACE_ROOT` | Optional initial workspace root; sessions otherwise start with zero roots |
+| `AGENT_THINKING_LEVEL` | Main agent thinking profile; defaults to `low` |
+| `TMP_AGENT_THINKING_LEVEL` | Schema generation thinking profile; defaults to `medium` |
 
 Reject sessions that enable both `TMP_NATIVE` and `TMP_MCP`.
 
@@ -125,12 +127,12 @@ inspectable without reading raw files through generic filesystem tools.
 
 ### `tmp_resolve`
 
-1. Build `tmp_core::context::Context` from the selected workspace.
+1. Build a lazy `tmp_core::context::Context` from the request cwd.
 2. Resolve with the configured TMP config path.
-3. Write `.tmp/last_command.json` because `tmp_core::run` reads that file.
-4. Read `.tmp/last_operation.json`.
-5. Re-run each selected operation data source with `DataResolver`.
-6. Return resolver name or command, candidate values, and matched value.
+3. Resolve each parameter source only when that parameter is needed.
+4. Return structured candidates and resolver traces.
+5. Store the resolved invocation behind an opaque, expiring server ID.
+6. Resume directly from parameter answers without another model turn.
 
 For a Git checkout operation, the result should prove:
 
@@ -144,9 +146,9 @@ For a Git checkout operation, the result should prove:
 
 ### `tmp_run`
 
-Call `tmp_core::run::run` in the selected workspace. Return success only when the
-process exit status is successful. A command that exits 128 must produce a
-failed tool result, not a successful result containing `"success": false`.
+Call `tmp_core::run::run_resolved` with the server-held invocation. No shared
+`.tmp/last_command.json` or `.tmp/last_operation.json` handoff is used. Return
+success only when the process exit status is successful.
 
 ### `tmp_generate_schema`
 
@@ -196,7 +198,10 @@ Listing, resolving, and polling are read-only.
 - a filterable slash-command palette
 - arrow-key and Enter command selection
 - numbered resolver choices
-- a manual-value field when no listed candidate is correct
+- a manual-value field only when the schema explicitly allows freeform input
+- candidate search, suggested matches, qualifiers, and source provenance
+- multi-root activate/remove controls
+- one expandable TMP transaction card with nested resolver traces
 - existing confirmation and tool-result cards for TMP operations
 
 ## Tests
@@ -213,7 +218,9 @@ Create an isolated fixture containing:
 Required tests:
 
 - branch resolution reports `git:branches` candidates and matched value
-- resolve-to-run dry-run uses `.tmp/last_command.json`
+- deterministic clarification resumes by operation ID and explicit bindings
+- partial and total resolver failures remain visible
+- Cargo package/bin resolution is package-aware and deduplicated
 - nonzero command exit returns a tool error
 - unknown schema fails closed
 - generation event parsing finds schema path/errors

@@ -80,20 +80,26 @@ tmp-agent-server: tmp-setup
     export ANTIGRAVITY_HARNESS_PATH="$harness_path"
     exec cargo run --manifest-path examples/agent_server/Cargo.toml
 
-# Build and run the Leptos SSR Spin frontend.
-tmp-web:
+# Build and run the Leptos SSR Spin frontend. Extra args are forwarded to `spin build --up`,
+# e.g. `just tmp-web --listen 127.0.0.1:3001`.
+tmp-web +EXTRA_ARGS='':
     #!/usr/bin/env bash
     set -euo pipefail
+    EXTRA_ARGS="${EXTRA_ARGS:-}"
     agent_port="${AGENT_SERVER_PORT:-8080}"
     cd examples/leptos_ssr_axum
+    # shellcheck disable=SC2086
     exec spin build --up \
         --find-free-port \
-        --variable "agent_server_url=http://127.0.0.1:$agent_port"
+        --variable "agent_server_url=http://127.0.0.1:$agent_port" \
+        ${EXTRA_ARGS:-}
 
-# Run the complete TMP demo: native sidecar plus Leptos SSR Spin frontend.
-tmp-run: tmp-setup
+# Run the complete TMP demo: native sidecar plus Leptos SSR Spin frontend. Extra args are
+# forwarded to `spin build --up`, e.g. `just tmp-run --listen 127.0.0.1:3001`.
+tmp-run +EXTRA_ARGS='': tmp-setup
     #!/usr/bin/env bash
     set -euo pipefail
+    EXTRA_ARGS="${EXTRA_ARGS:-}"
     repo_root="$(pwd)"
     tmp_workspace="${TMP_WORKSPACE:-"$repo_root/../tool-mapping-protocol"}"
     tmp_bin="${TMP_BIN:-"$tmp_workspace/target/debug/tmp"}"
@@ -166,9 +172,11 @@ tmp-run: tmp-setup
     fi
 
     cd examples/leptos_ssr_axum
+    # shellcheck disable=SC2086
     spin build --up \
         --find-free-port \
-        --variable "agent_server_url=http://127.0.0.1:$agent_port"
+        --variable "agent_server_url=http://127.0.0.1:$agent_port" \
+        ${EXTRA_ARGS:-}
 
 # Short alias for the complete TMP-enabled sidecar and web example.
 run: tmp-run

@@ -30,10 +30,11 @@ Configure the server using the following environment variables (or by placing th
 | `AGENT_SERVER_PORT` | `8080` | The port the sidecar listens on |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | The Gemini model used by the agent (supports Thinking) |
 | `ANTIGRAVITY_HARNESS_PATH` | `bin/localharness` | Path to the localharness binary relative to workspace |
-| `WORKSPACE_ROOT` | Per-session empty directory | Absolute workspace used by every new session. Set this to a real project when verifying context or data resolvers. |
+| `WORKSPACE_ROOT` | *(unset)* | Optional initial workspace root. Sessions otherwise start with zero roots. |
+| `AGENT_THINKING_LEVEL` | `low` | Main agent thinking profile. Direct TMP resolve/run uses no model. |
 | `RUST_LOG` | `info` | Logging verbosity level (`debug`, `info`, `warn`, `error`) |
 | `TMP_MCP` | *(unset)* | Set to `1` to expose TMP's MCP tools. Mutually exclusive with `TMP_NATIVE`. |
-| `TMP_NATIVE` | *(unset)* | Set to `1` to register workspace-correct native `tmp_list_schemas`, `tmp_resolve`, `tmp_run`, and `tmp_generate_schema` tools. Mutually exclusive with `TMP_MCP`. |
+| `TMP_NATIVE` | *(unset)* | Set to `1` to register and enable deterministic routing for `tmp_list_schemas`, `tmp_resolve`, `tmp_run`, and `tmp_generate_schema`. |
 | `TMP_BIN` | Auto-detected | Optional path to the TMP CLI. Resolution prefers the sibling `tool-mapping-protocol/target/debug/tmp` or `target/release/tmp`, then checks `PATH`. |
 | `TMP_CONFIG_DIR` | `~/.config/tmp` | Override TMP's config dir. If set, point it at a directory containing `config.toml` and `schemas/*.json`. If you ran `tmp init` against a custom dir, the sidecar must see the same value so native resolution finds the schemas. |
 
@@ -72,9 +73,11 @@ cargo install --path tmp
 > B for resolver and execution verification.
 
 ### Phase B - native tools (recommended)
-Resolution and execution call `tmp-core` in the selected session workspace.
+Resolution and execution call `tmp-core` in the selected active root.
 Schema generation calls `tmp agent generate` through `TMP_BIN`, then parses the
 generated schema and returns its operation count and dynamic resolver details.
+Mapped commands are routed before Gemini and render as one TMP transaction with
+nested resolver traces, clarification, approval, execution, and result phases.
 
 Run the complete sidecar and Leptos SSR frontend from the repository root:
 
@@ -98,7 +101,6 @@ TMP_CONFIG_DIR=/tmp/antigravity-tmp-config \
 GEMINI_API_KEY=... \
 TMP_NATIVE=1 \
 TMP_CONFIG_DIR=/tmp/antigravity-tmp-config \
-WORKSPACE_ROOT="$(pwd)" \
 cargo run --manifest-path examples/agent_server/Cargo.toml
 ```
 
@@ -122,16 +124,16 @@ execute code. Listing and resolving are read-only.
 
 ### Verify a real data resolver
 
-An empty session directory cannot exercise workspace context. Set
-`WORKSPACE_ROOT` to a Git repository (or choose one in the browser), then ask:
+Choose a Git repository in the browser or include its existing absolute path in
+the current message, then ask:
 
 ```text
 use tmp to resolve "checkout branch <an-existing-branch>" with the git schema
 ```
 
-The `tmp_resolve` result includes `data_sources`. For `git.checkout`, expect
-`resolver: "git:branches"`, the repository's local branches in `candidates`,
-and the requested branch in `matched_value`.
+The TMP card includes a `git:branches` resolver trace with the selected cwd and
+candidate count. Fuzzy values are confirmed through `/answer` and resume the
+stored operation directly.
 
 
 ---
@@ -244,7 +246,7 @@ Approves or denies a pending tool execution confirmation request (e.g., confirmi
   ```
 
 ### 5. `GET /workspace`
-Gets the workspace path configured for a session.
+Gets the workspace roots, active cwd, and optional scratch root for a session.
 
 - **Query Parameters**:
   - `session_id` (String)
@@ -254,7 +256,7 @@ Gets the workspace path configured for a session.
   ```
 
 ### 6. `POST /workspace`
-Sets or overrides the workspace directory path for a session.
+Adds, activates, or removes a workspace root without rebuilding the agent.
 
 - **Request Body**:
   ```json

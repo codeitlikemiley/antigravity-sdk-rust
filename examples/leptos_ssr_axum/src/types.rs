@@ -5,10 +5,18 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MessageBlock {
     /// A user-sent prompt
-    UserMessage { id: u64, content: String, timestamp: u64 },
+    UserMessage {
+        id: u64,
+        content: String,
+        timestamp: u64,
+    },
 
     /// Streaming/completed reasoning text
-    Thinking { id: u64, content: String, is_streaming: bool },
+    Thinking {
+        id: u64,
+        content: String,
+        is_streaming: bool,
+    },
 
     /// A tool invocation (running state)
     ToolCall {
@@ -38,7 +46,11 @@ pub enum MessageBlock {
     },
 
     /// Completed assistant text response
-    AssistantMessage { id: u64, content: String, timestamp: u64 },
+    AssistantMessage {
+        id: u64,
+        content: String,
+        timestamp: u64,
+    },
 
     /// Interactive question from agent (pauses stream)
     Question {
@@ -87,17 +99,17 @@ pub enum MessageBlock {
 impl MessageBlock {
     pub fn id(&self) -> u64 {
         match self {
-            Self::UserMessage { id, .. } |
-            Self::Thinking { id, .. } |
-            Self::ToolCall { id, .. } |
-            Self::ToolResult { id, .. } |
-            Self::AssistantMessage { id, .. } |
-            Self::Question { id, .. } |
-            Self::Confirmation { id, .. } |
-            Self::Compaction { id, .. } |
-            Self::UsageSummary { id, .. } |
-            Self::Finish { id, .. } |
-            Self::Error { id, .. } => *id,
+            Self::UserMessage { id, .. }
+            | Self::Thinking { id, .. }
+            | Self::ToolCall { id, .. }
+            | Self::ToolResult { id, .. }
+            | Self::AssistantMessage { id, .. }
+            | Self::Question { id, .. }
+            | Self::Confirmation { id, .. }
+            | Self::Compaction { id, .. }
+            | Self::UsageSummary { id, .. }
+            | Self::Finish { id, .. }
+            | Self::Error { id, .. } => *id,
         }
     }
 }
@@ -127,6 +139,14 @@ pub struct ClientToolCall {
 pub struct QuestionOption {
     pub id: String,
     pub text: String,
+    #[serde(default)]
+    pub number: Option<usize>,
+    #[serde(default)]
+    pub score: Option<f32>,
+    #[serde(default)]
+    pub qualifiers: serde_json::Map<String, serde_json::Value>,
+    #[serde(default)]
+    pub sources: Vec<String>,
 }
 
 /// A single question from the agent.
@@ -134,7 +154,22 @@ pub struct QuestionOption {
 pub struct AskQuestionEntry {
     pub question: String,
     pub options: Vec<QuestionOption>,
+    #[serde(default)]
     pub is_multi_select: bool,
+    #[serde(default)]
+    pub parameter: Option<String>,
+    #[serde(default)]
+    pub provided: Option<String>,
+    #[serde(default)]
+    pub suggested: Option<String>,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default = "default_allow_freeform")]
+    pub allow_freeform: bool,
+}
+
+const fn default_allow_freeform() -> bool {
+    true
 }
 
 /// A chat session (container of a timeline of blocks).
@@ -253,5 +288,3 @@ pub struct ConfirmPayload {
 
 #[derive(Clone, Debug)]
 pub struct AgentServerUrl(pub String);
-
-

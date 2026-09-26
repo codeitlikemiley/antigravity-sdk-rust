@@ -23,8 +23,8 @@ This single command:
 1. Builds the sibling TMP workspace when needed.
 2. Initializes an isolated config under `.tmp/tmp-config`.
 3. Enables native TMP tools.
-4. Uses this Git repository as `WORKSPACE_ROOT`.
-5. Starts `agent_server` and waits for its health endpoint.
+4. Starts sessions with zero workspace roots unless `WORKSPACE_ROOT` is explicitly set.
+5. Starts `agent_server` and verifies its TMP capability health report.
 6. Builds and starts the Leptos SSR Spin frontend.
 7. Stops the sidecar when Spin exits.
 
@@ -43,7 +43,7 @@ just tmp-web
 
 ## 2. Check the generated schema
 
-In chat, run `/tmp generate rg`, choose `Core commands`, approve
+In chat, run `/tmp generate rg`, choose a coverage mode, approve
 `tmp_generate_schema`, and wait for `status: success`. Then run:
 
 ```bash
@@ -98,9 +98,12 @@ The `just` recipes derive the TMP checkout from the sibling
 ```bash
 TMP_WORKSPACE=../another-tmp-checkout \
 TMP_CONFIG_DIR=/tmp/my-tmp-config \
-WORKSPACE_ROOT=../another-project \
 just run
 ```
+
+`WORKSPACE_ROOT` is an optional initial root. The normal workflow is to open
+one or more folders in the UI or include an existing absolute directory in the
+current user message.
 
 Equivalent manual setup:
 
@@ -131,9 +134,9 @@ cargo install --path tmp
 cargo test --manifest-path examples/agent_server/Cargo.toml
 ```
 
-The tests create their own Git repository and schema fixture. The important test
-is `resolve_uses_git_branches_resolver_from_workspace`: it creates a
-`feature/tmp-verification` branch and requires `git:branches` to return it.
+The tests create isolated Git repositories and schema fixtures. They verify
+fuzzy branch clarification/resume, resolver traces, multi-root state, and
+scratch collision suffixes.
 
 ## 6. Launch against a real workspace
 
@@ -147,8 +150,8 @@ cargo run --manifest-path examples/agent_server/Cargo.toml
 Expected startup/session log:
 
 ```text
-Global workspace override (WORKSPACE_ROOT): <antigravity-sdk-rust>
-Session <id>: TMP native tools enabled (Phase B), cwd=<antigravity-sdk-rust>
+Initial workspace root (WORKSPACE_ROOT): <project>
+TMP direct router enabled: binary=<tmp>, config=<config>, schemas=<count>
 ```
 
 Using the browser's folder picker instead of `WORKSPACE_ROOT` is also valid.
@@ -173,9 +176,10 @@ The explicit forms work without enabling persistent mode:
 /tmp schemas
 ```
 
-`/tmp run` should use `tmp_resolve`, ask for unresolved values, request one
-execution approval, and then use `tmp_run`. It must not list directories or call
-generic command tools to rediscover the workspace.
+`/tmp run` should render one `tmp_transaction`, nested resolver traces,
+clarification when needed, one execution approval when required, and one
+terminal result. It must not list directories or call generic command tools to
+rediscover the workspace.
 
 ## 8. Verify a real data resolver
 
@@ -191,8 +195,9 @@ First test a missing required value:
 /tmp resolve git checkout
 ```
 
-The UI must show numbered branch choices populated by `git:branches`, plus a
-manual value field.
+The UI must show searchable numbered branch choices populated by
+`git:branches`. Manual input is hidden because the schema does not allow
+freeform branch values.
 
 Then test a fuzzy value. If the repository contains `attempt1`, enter:
 
@@ -201,28 +206,22 @@ Then test a fuzzy value. If the repository contains `attempt1`, enter:
 ```
 
 TMP must not silently use `attempt`. It should ask whether `attempt1` is the
-intended branch. Choosing it should produce evidence shaped like:
+intended branch. Choosing it should produce a resolver trace shaped like:
 
 ```json
 {
-  "command": "git checkout <branch>",
-  "parameters_filled": [{
-    "name": "branch_name",
-    "value": "<branch>",
-    "source": "Heuristic match from query"
-  }],
-  "data_sources": [{
-    "parameter": "branch_name",
-    "resolver": "git:branches",
-    "candidate_count": 1,
-    "candidates": ["<branch>"],
-    "matched_value": "<branch>"
-  }]
+  "parameter": "target",
+  "source": "git:branches",
+  "cwd": "<selected-root>",
+  "status": "success",
+  "candidate_count": 2,
+  "error": null
 }
 ```
 
-`candidate_count` and `candidates` vary with the repository. The required proof
-is that `resolver` is `git:branches` and `matched_value` came from that list.
+The candidate count varies with the repository. The required proof is that the
+trace source is `git:branches`, the cwd is the selected root, and the chosen
+value resumes the stored operation without another model turn.
 
 ## 9. Verify the generated `rg` schema
 
@@ -273,10 +272,10 @@ Ask:
 
 Expected sequence:
 
-1. `tmp_resolve`
-2. `tmp_run`
-3. confirmation for `tmp_run`
-4. successful `tmp_run` result because `WORKSPACE_ROOT` is a Git repository
+1. one `tmp_transaction`
+2. zero model calls
+3. no confirmation because status is read-only
+4. one successful terminal result in the selected Git root
 
 The handoff files are written under the selected repository:
 
