@@ -42,7 +42,7 @@ mod tests {
         let Ok(cwd) = std::env::current_dir() else {
             // No readable cwd (deleted directory, or a target without a
             // filesystem): the documented fail-soft is an empty list.
-            assert!(default_workspaces().is_empty());
+            assert_eq!(default_workspaces(), Vec::<String>::new());
             return;
         };
         assert_eq!(
@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn resolve_some_empty_stays_empty() {
         let configured = Vec::new();
-        assert!(resolve(Some(&configured)).is_empty());
+        assert_eq!(resolve(Some(&configured)), Vec::<String>::new());
     }
 
     #[test]

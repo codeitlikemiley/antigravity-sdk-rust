@@ -982,7 +982,7 @@ mod tests {
     fn empty_workspace_list_is_the_opt_out() {
         let composed =
             compose_policies(Some(vec![policy::allow_all()]), &[], Some("/app-data")).unwrap();
-        assert!(workspace_denies(&composed).is_empty());
+        assert_eq!(workspace_denies(&composed), Vec::<&str>::new());
         assert_eq!(
             names(&composed),
             vec![("allow_all", "*", Decision::Approve)]
@@ -1012,8 +1012,7 @@ mod tests {
     fn relative_app_data_dir_is_rejected() {
         let err = compose_policies(None, &["/ws".to_string()], Some("relative/dir"))
             .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
+            .map_or_default(|e| e.to_string());
         assert!(err.contains("must be an absolute path"), "{err}");
     }
 
@@ -1054,7 +1053,7 @@ mod tests {
     #[test]
     fn default_policies_are_scoped_too() {
         let composed = compose_policies(None, &["/ws".to_string()], Some("/app-data")).unwrap();
-        assert!(!workspace_denies(&composed).is_empty());
+        assert_ne!(workspace_denies(&composed), Vec::<&str>::new());
         assert!(composed.iter().any(|p| p.name == "confirm_run_command"));
     }
 }

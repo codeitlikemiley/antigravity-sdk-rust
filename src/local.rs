@@ -1291,7 +1291,7 @@ impl LocalConnectionStrategy {
                                                         let extracted = extract_tool_result(&step_update);
                                                         let tr = ToolResult {
                                                             name: tc.name.clone(),
-                                                            id: Some(tc.id.clone()),
+                                                            id: Some(tc.id),
                                                             // Structured per tool, so a hook can read an
                                                             // exit code or a content path instead of
                                                             // parsing display text (N3). Falls back to

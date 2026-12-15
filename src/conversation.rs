@@ -142,8 +142,7 @@ impl Conversation {
             .iter()
             .rev()
             .find(|step| step.is_complete_response == Some(true))
-            .map(|step| step.content.clone())
-            .unwrap_or_default();
+            .map_or_default(|step| step.content.clone());
         drop(state);
         response
     }
@@ -427,8 +426,7 @@ impl Conversation {
             state
                 .steps
                 .get(start..)
-                .map(<[Step]>::to_vec)
-                .unwrap_or_default()
+                .map_or_default(<[Step]>::to_vec)
         };
         let usage_metadata = self.last_turn_usage().await;
         Ok(ChatResponse {
