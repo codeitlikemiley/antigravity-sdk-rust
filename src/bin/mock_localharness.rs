@@ -127,7 +127,7 @@ async fn handle_ws_connection(
     if let Some(path) = prompt
         .split("trigger_tool_confirmation:")
         .nth(1)
-        .map(|rest| rest.trim_end_matches(['"', '}', ' ']).to_string())
+        .map(|rest| rest.trim_end_matches(['"', '}', ']', ' ']).to_string())
     {
         // Drive a real pre-tool gate: a VIEW_FILE the harness wants confirmed.
         // The SDK answers with ToolConfirmation{accepted}, which is the policy

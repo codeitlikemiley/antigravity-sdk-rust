@@ -187,6 +187,7 @@ impl WasmConnectionStrategy {
                     // Deferred tool loading is a 0.1.9 capability this crate
                     // does not use yet (audit W27).
                     defer_loading: None,
+                    tool_output_truncation: None,
                 });
             }
         }
@@ -194,6 +195,7 @@ impl WasmConnectionStrategy {
         let proto_sys = self.system_instructions.as_ref().map(|sys| match sys {
             SystemInstructions::Custom(custom) => {
                 let instr_part = Part {
+                    title: None,
                     part: Some(
                         crate::proto::localharness::custom_system_instructions::part::Part::Text(
                             custom.text.clone(),
@@ -208,6 +210,8 @@ impl WasmConnectionStrategy {
                             },
                         ),
                     ),
+                    overrides: Vec::new(),
+                    section_header_format: None,
                 }
             }
             SystemInstructions::Appended(appended) => {
@@ -227,6 +231,8 @@ impl WasmConnectionStrategy {
                             },
                         ),
                     ),
+                    overrides: Vec::new(),
+                    section_header_format: None,
                 }
             }
         });
@@ -288,9 +294,17 @@ impl WasmConnectionStrategy {
             }),
             run_command: Some(RunCommandToolConfig {
                 enabled: Some(active_tools.contains(&BuiltinTools::RunCommand)),
+                max_timeout_ms: None,
+                enable_daemon_commands: None,
+                enable_sandbox: None,
+                execution_mode: None,
             }),
             subagents: Some(SubagentsConfig {
                 enabled: Some(active_tools.contains(&BuiltinTools::StartSubagent)),
+                max_nesting_depth: None,
+                allowed_subagents: Vec::new(),
+                disable_define_subagent_tool: None,
+                disable_manage_subagents_tool: None,
             }),
             user_questions: Some(UserQuestionsConfig {
                 // Was hardcoded true, so a caller who listed `enabled_tools`
@@ -317,6 +331,9 @@ impl WasmConnectionStrategy {
             generate_image: Some(GenerateImageToolConfig {
                 enabled: Some(active_tools.contains(&BuiltinTools::GenerateImage)),
             }),
+            manage_task: None,
+            schedule: None,
+            run_workflow: None,
         };
 
         let harness_config = HarnessConfig {
@@ -355,6 +372,13 @@ impl WasmConnectionStrategy {
             finish_tool_schema_json: self.capabilities_config.finish_tool_schema_json.clone(),
             initial_trajectory: None,
             app_data_dir: self.save_dir.clone(),
+            policy_config: None,
+            agent_behavior: None,
+            budget_config: None,
+            compaction_config: None,
+            skills_config: None,
+            rules_config: None,
+            mcp_max_output_bytes: None,
         };
 
         // Send InitializeConversationEvent
@@ -447,6 +471,8 @@ impl WasmConnectionStrategy {
         let socket_reader = socket.clone();
 
         crate::spawn_task(async move {
+            let mut last_cumulative_usage = UsageMetadata::default();
+            let mut pending_usage_delta: Option<UsageMetadata> = None;
             loop {
                 let read_res = {
                     let mut ws_lock = socket_reader.lock().await;
@@ -531,6 +557,8 @@ impl WasmConnectionStrategy {
                                                 || step_update.run_command.is_some()
                                                 || step_update.invoke_subagent.is_some()
                                                 || step_update.generate_image.is_some()
+                                                || step_update.skill_lookup.is_some()
+                                                || step_update.run_workflow.is_some()
                                             {
                                                 StepType::ToolCall
                                             } else if step_update.text.is_some() {
@@ -569,13 +597,7 @@ impl WasmConnectionStrategy {
                                                 _ => StepTarget::Unknown,
                                             };
 
-                                            let usage = output_event.usage_metadata.as_ref().map(|u| UsageMetadata {
-                                                prompt_token_count: u.prompt_token_count.unwrap_or(0),
-                                                candidates_token_count: u.candidates_token_count.unwrap_or(0),
-                                                total_token_count: u.total_token_count.unwrap_or(0),
-                                                cached_content_token_count: u.cached_content_token_count.unwrap_or(0),
-                                                thoughts_token_count: u.thoughts_token_count.unwrap_or(0),
-                                            });
+                                            let usage = pending_usage_delta.take();
 
                                             let is_complete = Some(
                                                 source == StepSource::Model
@@ -915,6 +937,10 @@ impl WasmConnectionStrategy {
                                                 let _ = conn_idle_tx.send(true);
                                                 tracing::debug!("Connection transitioned to IDLE, sending sentinel");
                                                 let _ = step_tx.send(crate::step_extract::StepEvent::Idle);
+                                            } else if tsu.state == Some(4) || tsu.state == Some(5) {
+                                                // STATE_WAITING_FOR_TASKS | STATE_WAITING_FOR_SUBAGENTS:
+                                                // non-terminal active states; turn stays open until STATE_FULLY_IDLE.
+                                                tracing::debug!("Trajectory waiting on background tasks/subagents (state={:?})", tsu.state);
                                             }
                                         }
                                         crate::proto::localharness::output_event::Event::InitializeConversationResponse(resp) => {
@@ -965,6 +991,48 @@ impl WasmConnectionStrategy {
                                             // the process down (B7).
                                             tracing::debug!("session_end_response");
                                             let _ = conn_session_end.send(true);
+                                        }
+                                        crate::proto::localharness::output_event::Event::PolicyDecisionRequest(req) => {
+                                            let resp = crate::proto::localharness::PolicyDecisionResponse {
+                                                request_id: req.request_id,
+                                                outcome: Some(
+                                                    crate::proto::localharness::PolicyEvaluationOutcome::NoMatch as i32,
+                                                ),
+                                                deny_reason: None,
+                                            };
+                                            let input_event = InputEvent {
+                                                event: Some(
+                                                    crate::proto::localharness::input_event::Event::PolicyDecisionResponse(resp),
+                                                ),
+                                            };
+                                            if let Ok(raw_json) = serde_json::to_string(&input_event) {
+                                                let _ = conn_ws_tx.send(raw_json);
+                                            }
+                                        }
+                                        crate::proto::localharness::output_event::Event::UsageUpdate(usage_update) => {
+                                            if let Some(total) = usage_update.total {
+                                                let new_total = UsageMetadata {
+                                                    prompt_token_count: total.prompt_token_count.unwrap_or(0),
+                                                    candidates_token_count: total.candidates_token_count.unwrap_or(0),
+                                                    total_token_count: total.total_token_count.unwrap_or(0),
+                                                    cached_content_token_count: total.cached_content_token_count.unwrap_or(0),
+                                                    thoughts_token_count: total.thoughts_token_count.unwrap_or(0),
+                                                };
+                                                let delta = UsageMetadata {
+                                                    prompt_token_count: new_total.prompt_token_count.saturating_sub(last_cumulative_usage.prompt_token_count),
+                                                    candidates_token_count: new_total.candidates_token_count.saturating_sub(last_cumulative_usage.candidates_token_count),
+                                                    total_token_count: new_total.total_token_count.saturating_sub(last_cumulative_usage.total_token_count),
+                                                    cached_content_token_count: new_total.cached_content_token_count.saturating_sub(last_cumulative_usage.cached_content_token_count),
+                                                    thoughts_token_count: new_total.thoughts_token_count.saturating_sub(last_cumulative_usage.thoughts_token_count),
+                                                };
+                                                last_cumulative_usage = new_total;
+                                                let acc = pending_usage_delta.get_or_insert_with(UsageMetadata::default);
+                                                acc.prompt_token_count += delta.prompt_token_count;
+                                                acc.candidates_token_count += delta.candidates_token_count;
+                                                acc.total_token_count += delta.total_token_count;
+                                                acc.cached_content_token_count += delta.cached_content_token_count;
+                                                acc.thoughts_token_count += delta.thoughts_token_count;
+                                            }
                                         }
                                         crate::proto::localharness::output_event::Event::ToolCall(tool_call) => {
                                             let conn_ws_tx = conn_ws_tx.clone();
@@ -1352,7 +1420,7 @@ impl Connection for WasmConnection {
 
         let input_event = InputEvent {
             event: Some(crate::proto::localharness::input_event::Event::UserInput(
-                crate::harness_config::sanitize_prompt(content),
+                crate::harness_config::build_text_user_input_proto(content),
             )),
         };
         let raw_json = serde_json::to_string(&input_event)?;
@@ -1381,11 +1449,9 @@ impl Connection for WasmConnection {
         }
 
         let input_event = InputEvent {
-            event: Some(
-                crate::proto::localharness::input_event::Event::ComplexUserInput(
-                    crate::harness_config::build_user_input_proto(content),
-                ),
-            ),
+            event: Some(crate::proto::localharness::input_event::Event::UserInput(
+                crate::harness_config::build_user_input_proto(content),
+            )),
         };
         let raw_json = serde_json::to_string(&input_event)?;
         self.ws_tx.send(raw_json)?;
@@ -1692,6 +1758,7 @@ mod tests {
                 file_path: Some("view_path".to_string()),
                 start_line: Some(10),
                 end_line: Some(20),
+                content_offset: None,
             }),
             ..Default::default()
         };
@@ -1803,6 +1870,7 @@ mod tests {
                 prompt: Some("a gold dragon logo".to_string()),
                 image_paths: vec!["/tmp/dragon.png".to_string()],
                 image_name: Some("dragon_logo".to_string()),
+                output_path: None,
             }),
             ..Default::default()
         };

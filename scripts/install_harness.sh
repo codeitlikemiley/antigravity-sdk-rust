@@ -5,10 +5,8 @@
 set -euo pipefail
 
 # Must match PINNED_VERSION in scripts/check_upstream_drift.py, which enforces
-# it. The SDK speaks this version's wire format: against 0.1.1 a turn never
-# ends, because STATE_IDLE was renamed STATE_FULLY_IDLE in 0.1.9 and protojson
-# drops the unknown variant.
-VERSION="0.1.9"
+# it. The SDK speaks this version's wire format.
+VERSION="0.1.24"
 PLATFORM=""
 ARCH="$(uname -m)"
 OS="$(uname -s)"

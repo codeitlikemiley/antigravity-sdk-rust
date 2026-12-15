@@ -134,6 +134,8 @@ fn to_proto(target: &crate::types::ModelTarget) -> crate::proto::localharness::M
             .filter(|o| !o.is_empty())
             .map(|o| ProtoOptions {
                 thinking_level: o.thinking_level.map(|l| l.as_str().to_string()),
+                service_tier: None,
+                max_output_tokens: None,
             })
     };
 
@@ -161,6 +163,7 @@ fn to_proto(target: &crate::types::ModelTarget) -> crate::proto::localharness::M
             project: project.clone(),
             location: location.clone(),
             options: proto_options(options),
+            api_key: None,
         }),
         ModelEndpoint::Gemma { base_url } => Endpoint::GemmaEndpoint(GemmaEndpoint {
             base_url: Some(base_url.clone()),
@@ -434,6 +437,7 @@ pub fn build_mcp_servers_proto(
                 disabled_tools: disabled_tools.clone().unwrap_or_default(),
                 auth_provider_type: None,
                 timeout_seconds: *timeout_seconds,
+                force_all_tools_eager: None,
                 transport: Some(mcp_server_config::Transport::Stdio(McpStdioTransport {
                     command: Some(command.clone()),
                     args: args.clone(),
@@ -453,6 +457,7 @@ pub fn build_mcp_servers_proto(
                 disabled_tools: disabled_tools.clone().unwrap_or_default(),
                 auth_provider_type: None,
                 timeout_seconds: *timeout_seconds,
+                force_all_tools_eager: None,
                 transport: Some(mcp_server_config::Transport::Http(McpHttpTransport {
                     url: Some(url.clone()),
                     headers: headers.clone().unwrap_or_default(),
@@ -475,6 +480,7 @@ pub fn build_mcp_servers_proto(
                 // variant has carried a float since before this field existed.
                 #[allow(clippy::cast_possible_truncation)]
                 timeout_seconds: Some(*timeout as i32),
+                force_all_tools_eager: None,
                 transport: Some(mcp_server_config::Transport::Http(McpHttpTransport {
                     url: Some(url.clone()),
                     headers: headers.clone().unwrap_or_default(),
@@ -619,6 +625,7 @@ pub fn build_custom_subagents_proto(
                     crate::proto::localharness::system_instructions::Type::Custom(
                         crate::proto::localharness::CustomSystemInstructions {
                             part: vec![crate::proto::localharness::custom_system_instructions::Part {
+                                title: None,
                                 part: Some(
                                     crate::proto::localharness::custom_system_instructions::part::Part::Text(text.clone()),
                                 ),
@@ -626,11 +633,16 @@ pub fn build_custom_subagents_proto(
                         },
                     ),
                 ),
+                overrides: Vec::new(),
+                section_header_format: None,
             }),
             harness_side_tools: Some(harness_side_tools_for(&tools)),
             // Client-side tools are declared once on the main agent; the
             // harness routes a subagent's call back through the same channel.
             tools: Vec::new(),
+            skills_config: None,
+            agent_behavior: None,
+            model: None,
         });
     }
     Ok(built)
@@ -659,9 +671,17 @@ fn harness_side_tools_for(
         }),
         run_command: Some(RunCommandToolConfig {
             enabled: on(BuiltinTools::RunCommand),
+            max_timeout_ms: None,
+            enable_daemon_commands: None,
+            enable_sandbox: None,
+            execution_mode: None,
         }),
         subagents: Some(SubagentsConfig {
             enabled: Some(false),
+            max_nesting_depth: None,
+            allowed_subagents: Vec::new(),
+            disable_define_subagent_tool: None,
+            disable_manage_subagents_tool: None,
         }),
         user_questions: Some(UserQuestionsConfig {
             enabled: on(BuiltinTools::AskQuestion),
@@ -692,6 +712,9 @@ fn harness_side_tools_for(
             enabled: on(BuiltinTools::ReadUrlContent),
         }),
         tool_search_config: None,
+        manage_task: None,
+        schedule: None,
+        run_workflow: None,
     }
 }
 
@@ -771,12 +794,22 @@ mod subagent_tests {
     }
 }
 
-/// Maps a multimodal prompt onto the harness's `UserInput`.
+/// Maps a plain text prompt onto the harness's `UserInput` (field 7).
 ///
-/// The plain `user_input` field is a bare string and cannot carry an
-/// attachment or a slash command; `complex_user_input` (field 7) is the shape
-/// that can. The types existed in this crate and reached nothing — a caller
-/// could build a `Content` and had no way to send it.
+/// Upstream removed the legacy bare-string `InputEvent.user_input = 1` in
+/// favor of `UserInput user_input = 7` carrying typed `Part`s.
+#[must_use]
+pub fn build_text_user_input_proto(prompt: &str) -> crate::proto::localharness::UserInput {
+    use crate::proto::localharness::{UserInput, user_input};
+
+    UserInput {
+        parts: vec![user_input::Part {
+            part: Some(user_input::part::Part::Text(sanitize_prompt(prompt))),
+        }],
+    }
+}
+
+/// Maps a multimodal prompt onto the harness's `UserInput` (field 7).
 #[must_use]
 pub fn build_user_input_proto(
     content: &crate::types::Content,
@@ -912,6 +945,7 @@ pub fn build_truncation_proto(
                 tool_output_truncation::Strategy::Truncate(
                     tool_output_truncation::TruncateStrategy {
                         max_tokens: Some(*max_tokens),
+                        save_full_output: None,
                     },
                 )
             }
@@ -973,5 +1007,117 @@ mod retry_tests {
         }))
         .unwrap();
         assert!(matches!(error.strategy, Some(Strategy::Error(_))));
+    }
+}
+
+#[cfg(test)]
+mod wire_0_1_24_tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use super::build_text_user_input_proto;
+    use crate::proto::localharness::{
+        InputEvent, OutputEvent, call_hook_request, input_event, output_event,
+    };
+
+    #[test]
+    fn text_prompt_serializes_as_structured_user_input() {
+        let ev = InputEvent {
+            event: Some(input_event::Event::UserInput(build_text_user_input_proto(
+                "hello",
+            ))),
+        };
+        let json: serde_json::Value = serde_json::to_value(&ev).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "userInput": {
+                    "parts": [{ "text": "hello" }]
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn deserializes_usage_update_frame() {
+        let raw = r#"{
+            "seqNum": "4",
+            "usageUpdate": {
+                "total": {
+                    "promptTokenCount": "120",
+                    "candidatesTokenCount": "30",
+                    "totalTokenCount": "150",
+                    "serviceTier": "STANDARD"
+                },
+                "agents": [{
+                    "trajectoryId": "traj-1",
+                    "usage": { "totalTokenCount": "150" }
+                }]
+            }
+        }"#;
+        let parsed: OutputEvent = serde_json::from_str(raw).unwrap();
+        match parsed.event.unwrap() {
+            output_event::Event::UsageUpdate(u) => {
+                let total = u.total.unwrap();
+                assert_eq!(total.prompt_token_count, Some(120));
+                assert_eq!(total.candidates_token_count, Some(30));
+                assert_eq!(total.total_token_count, Some(150));
+                assert_eq!(total.service_tier.as_deref(), Some("STANDARD"));
+                assert_eq!(u.agents.len(), 1);
+            }
+            other => panic!("unexpected event {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserializes_waiting_trajectory_states_and_stop_reason() {
+        for (state_name, expected_code) in [
+            ("STATE_WAITING_FOR_TASKS", 4),
+            ("STATE_WAITING_FOR_SUBAGENTS", 5),
+        ] {
+            let raw = format!(
+                r#"{{"trajectoryStateUpdate":{{"trajectoryId":"t1","state":"{state_name}","stopReason":"STOP_REASON_MAX_MODEL_CALLS_EXCEEDED"}}}}"#
+            );
+            let parsed: OutputEvent = serde_json::from_str(&raw).unwrap();
+            match parsed.event.unwrap() {
+                output_event::Event::TrajectoryStateUpdate(tsu) => {
+                    assert_eq!(tsu.state, Some(expected_code));
+                    assert_eq!(tsu.stop_reason, Some(1));
+                }
+                other => panic!("unexpected event {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn deserializes_policy_decision_and_new_hook_requests() {
+        let policy_raw = r#"{
+            "policyDecisionRequest": {
+                "requestId": "p1",
+                "ruleId": "rule-1",
+                "toolArgs": { "toolName": "run_command", "argumentsJson": "{}" }
+            }
+        }"#;
+        let parsed: OutputEvent = serde_json::from_str(policy_raw).unwrap();
+        assert!(matches!(
+            parsed.event,
+            Some(output_event::Event::PolicyDecisionRequest(_))
+        ));
+
+        let stop_raw = r#"{
+            "callHookRequest": {
+                "requestId": "h1",
+                "type": "LIFECYCLE_HOOK_STOP",
+                "stopArgs": { "responseText": "done", "continuationCount": 0 }
+            }
+        }"#;
+        let parsed: OutputEvent = serde_json::from_str(stop_raw).unwrap();
+        match parsed.event.unwrap() {
+            output_event::Event::CallHookRequest(req) => {
+                assert!(matches!(
+                    req.args,
+                    Some(call_hook_request::Args::StopArgs(_))
+                ));
+            }
+            other => panic!("unexpected event {other:?}"),
+        }
     }
 }
