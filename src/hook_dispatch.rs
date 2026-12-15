@@ -128,7 +128,7 @@ mod kind_tests {
     #[test]
     fn nothing_is_declared_by_default() {
         assert!(HookKinds::default().is_empty());
-        assert!(HookKinds::default().to_proto().is_empty());
+        assert_eq!(HookKinds::default().to_proto(), Vec::<i32>::new());
     }
 
     #[test]

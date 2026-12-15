@@ -561,7 +561,7 @@ mod tests {
     async fn gate_allows_with_no_runner() {
         let (allow, reason) = HookRunner::gate_tool_call(None, &probe_call()).await;
         assert!(allow);
-        assert!(reason.is_empty());
+        assert_eq!(reason, "");
     }
 
     struct TrackerHook {

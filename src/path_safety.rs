@@ -428,7 +428,7 @@ mod tests {
             result.is_err(),
             "a missing home directory must be an error, not a /tmp path"
         );
-        let message = result.err().map(|e| e.to_string()).unwrap_or_default();
+        let message = result.err().map_or_default(|e| e.to_string());
         assert!(!message.contains("/tmp"), "must not name /tmp: {message}");
         assert!(message.contains("app_data_dir"));
     }

@@ -204,8 +204,7 @@ pub fn os_version() -> String {
             .output()
             .ok()
             .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default()
+            .map_or_default(|s| s.trim().to_string())
     }
     #[cfg(not(all(unix, not(target_arch = "wasm32"))))]
     {

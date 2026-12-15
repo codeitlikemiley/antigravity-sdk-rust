@@ -182,7 +182,7 @@ async fn test_agent_real_chat_integration() {
 
     // 4. Verify conversation metadata
     let conversation = agent.conversation();
-    assert!(!conversation.conversation_id().is_empty());
+    assert_ne!(conversation.conversation_id(), "");
 
     // 5. Stop agent
     agent.stop().await.expect("Failed to stop agent");

@@ -296,8 +296,7 @@ pub fn enforce(
     }
 
     let server_names: Vec<String> = mcp_servers
-        .map(|servers| servers.iter().map(|s| s.name().to_string()).collect())
-        .unwrap_or_default();
+        .map_or_default(|servers| servers.iter().map(|s| s.name().to_string()).collect());
 
     Ok(PolicyEnforcer::new(policies, server_names))
 }
