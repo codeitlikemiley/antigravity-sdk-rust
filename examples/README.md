@@ -2,6 +2,16 @@
 
 This directory contains examples demonstrating how to use the Google Antigravity Rust SDK.
 
+## Prerequisites (All Examples)
+
+If you are using the local harness installed via `./scripts/install_harness.sh`, export `ANTIGRAVITY_HARNESS_PATH` from the repository root before running any example (especially examples launched from subdirectories such as `examples/leptos_axum` or `examples/agent_server`):
+
+```sh
+./scripts/install_harness.sh
+export ANTIGRAVITY_HARNESS_PATH=$(pwd)/bin/localharness
+export GEMINI_API_KEY="your-key"
+```
+
 ## Getting Started
 
 ### 1. Hello World Example (`hello_world.rs`)
@@ -33,12 +43,17 @@ The SDK provides two web integration patterns depending on your deployment targe
 A full-featured chat application using [Leptos](https://leptos.dev) (v0.8) with native [Axum](https://github.com/tokio-rs/axum) as the web server. The Agent runs in-process — no sidecar needed.
 
 **Prerequisites:**
-- `localharness` binary installed (`./scripts/install_harness.sh`)
+- `localharness` binary installed (`./scripts/install_harness.sh`) and `ANTIGRAVITY_HARNESS_PATH` exported from the repo root (`export ANTIGRAVITY_HARNESS_PATH=$(pwd)/bin/localharness`)
 - `GEMINI_API_KEY` environment variable set
 - [`cargo-leptos`](https://github.com/leptos-rs/cargo-leptos) installed
+- Rust `wasm32-unknown-unknown` target installed (required by Leptos for client-side WASM hydration):
+  ```sh
+  rustup target add wasm32-unknown-unknown
+  ```
 
 **Run:**
 ```sh
+export ANTIGRAVITY_HARNESS_PATH=$(pwd)/bin/localharness
 cd examples/leptos_axum
 echo "GEMINI_API_KEY=your-key" > .env
 cargo leptos serve
@@ -61,8 +76,13 @@ Browser → Axum Server (native)
 
 A chat application that runs as a [Spin](https://github.com/spinframework/spin) WebAssembly component (integrating Leptos with Spin via [leptos-spin](https://github.com/akamai-developers/leptos-spin)). Since Spin components cannot make outbound TCP/WebSocket connections (only `wasi:http`), this example runs in **Sidecar Mode** using the [`agent_server`](#4-agent-server-sidecar) sidecar to get full SDK features (harness, tools, hooks, and policies).
 
+**Prerequisites:**
+- Rust `wasm32-unknown-unknown` target installed (`rustup target add wasm32-unknown-unknown`) for Leptos frontend hydration
+- `ANTIGRAVITY_HARNESS_PATH` exported from the repo root if using `./bin/localharness` (`export ANTIGRAVITY_HARNESS_PATH=$(pwd)/bin/localharness`)
+
 ```sh
 # Terminal 1: Start the sidecar (runs full SDK + localharness)
+export ANTIGRAVITY_HARNESS_PATH=$(pwd)/bin/localharness
 cd examples/agent_server
 GEMINI_API_KEY=your-key cargo run
 

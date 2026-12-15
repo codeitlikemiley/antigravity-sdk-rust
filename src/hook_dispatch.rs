@@ -264,10 +264,6 @@ pub async fn answer_hook_request(
                     pre_tool_result::Decision::Deny as i32
                 }),
                 reason: Some(reason),
-                // Rewriting the model's arguments is a capability this side does
-                // not offer; sending the field back unchanged would be a lie
-                // about having considered it.
-                modified_arguments_json: None,
             }))
         }
         Some(Args::PostToolArgs(args)) => {
@@ -303,6 +299,13 @@ pub async fn answer_hook_request(
                 custom_error_message: replacement,
             }))
         }
+        Some(Args::OnCompactionArgs(_)) => answer(ResponseResult::EmptyResult(EmptyResult {})),
+        Some(Args::StopArgs(_)) => answer(ResponseResult::StopResult(
+            crate::proto::localharness::StopResult {
+                decision: Some(crate::proto::localharness::stop_result::Decision::AllowStop as i32),
+                reason: None,
+            },
+        )),
         None => answer(ResponseResult::ErrorMessage(format!(
             "hook request {:?} carried no arguments this SDK understands",
             request.r#type
@@ -316,9 +319,9 @@ mod router_tests {
     use super::answer_hook_request;
     use crate::hooks::{Hook, HookRunner};
     use crate::proto::localharness::{
-        CallHookRequest, OnToolErrorArgs, PostTurnArgs, PreToolArgs, PreTurnArgs,
-        call_hook_request::Args, call_hook_response::Result as ResponseResult, pre_tool_result,
-        pre_turn_result,
+        CallHookRequest, OnCompactionArgs, OnToolErrorArgs, PostTurnArgs, PreToolArgs, PreTurnArgs,
+        StopArgs, call_hook_request::Args, call_hook_response::Result as ResponseResult,
+        pre_tool_result, pre_turn_result,
     };
     use crate::types::{HookResult, ToolCall};
     use std::sync::Arc;
@@ -328,6 +331,7 @@ mod router_tests {
             request_id: Some("r1".to_string()),
             name: Some("h".to_string()),
             r#type: None,
+            client_id: None,
             args: Some(args),
         }
     }
@@ -368,19 +372,41 @@ mod router_tests {
         runner.register(Arc::new(Denier)).await;
 
         for args in [
-            Args::PreTurnArgs(PreTurnArgs { user_input: None }),
+            Args::PreTurnArgs(PreTurnArgs {
+                user_input: None,
+                trajectory_id: None,
+            }),
             Args::PreToolArgs(PreToolArgs {
                 tool_name: Some("RUN_COMMAND".to_string()),
                 arguments_json: None,
                 server_name: None,
+                call_id: None,
+                trajectory_id: None,
+                step_index: None,
             }),
             Args::PostTurnArgs(PostTurnArgs {
                 response_text: Some("done".to_string()),
+                trajectory_id: None,
             }),
             Args::OnToolErrorArgs(OnToolErrorArgs {
                 tool_name: Some("lookup".to_string()),
                 error_message: Some("boom".to_string()),
                 server_name: None,
+                call_id: None,
+                trajectory_id: None,
+                step_index: None,
+            }),
+            Args::OnCompactionArgs(OnCompactionArgs {
+                trajectory_id: None,
+                step_index: None,
+                summary: None,
+            }),
+            Args::StopArgs(StopArgs {
+                response_text: None,
+                trajectory_id: None,
+                continuation_count: None,
+                stop_reason: None,
+                error_message: None,
             }),
         ] {
             let response = answer_hook_request(Some(&runner), &request(args)).await;
@@ -399,6 +425,9 @@ mod router_tests {
                 tool_name: Some("RUN_COMMAND".to_string()),
                 arguments_json: None,
                 server_name: None,
+                call_id: None,
+                trajectory_id: None,
+                step_index: None,
             })),
         )
         .await;
@@ -418,7 +447,10 @@ mod router_tests {
         runner.register(Arc::new(Denier)).await;
         let response = answer_hook_request(
             Some(&runner),
-            &request(Args::PreTurnArgs(PreTurnArgs { user_input: None })),
+            &request(Args::PreTurnArgs(PreTurnArgs {
+                user_input: None,
+                trajectory_id: None,
+            })),
         )
         .await;
         match response.result.unwrap() {
@@ -439,6 +471,7 @@ mod router_tests {
                 request_id: Some("r9".to_string()),
                 name: None,
                 r#type: None,
+                client_id: None,
                 args: None,
             },
         )
@@ -455,7 +488,10 @@ mod router_tests {
     async fn no_runner_still_answers() {
         let response = answer_hook_request(
             None,
-            &request(Args::PreTurnArgs(PreTurnArgs { user_input: None })),
+            &request(Args::PreTurnArgs(PreTurnArgs {
+                user_input: None,
+                trajectory_id: None,
+            })),
         )
         .await;
         assert!(matches!(

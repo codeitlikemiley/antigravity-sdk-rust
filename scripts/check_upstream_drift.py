@@ -37,6 +37,10 @@ import zipfile
 
 PACKAGE = "google-antigravity"
 PYPI_JSON = "https://pypi.org/pypi/{package}/json"
+UPSTREAM_PROTO_URL = (
+    "https://raw.githubusercontent.com/google-antigravity/"
+    "antigravity-sdk-python/main/google/antigravity/proto/localharness.proto"
+)
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROTO_PATH = REPO_ROOT / "proto" / "localharness.proto"
 INSTALL_SCRIPT = REPO_ROOT / "scripts" / "install_harness.sh"
@@ -44,7 +48,7 @@ GEN_PROTO = REPO_ROOT / "scripts" / "gen_proto.py"
 
 # The version the checked-in proto was generated from. Update this in the same
 # commit that regenerates the proto.
-PINNED_VERSION = "0.1.9"
+PINNED_VERSION = "0.1.24"
 
 
 def check_install_script_pin() -> bool:
@@ -108,6 +112,30 @@ def wheel_url(metadata: dict, version: str) -> str | None:
         if artifact.get("packagetype") == "bdist_wheel":
             return artifact.get("url")
     return None
+
+
+def regenerate_proto_from_github(proto_url: str) -> str | None:
+    """Downloads upstream's raw `.proto` from GitHub and renders our proto3 view."""
+    try:
+        with urllib.request.urlopen(proto_url, timeout=60) as response:
+            payload = response.read()
+    except (urllib.error.URLError, TimeoutError) as error:
+        _skip(f"could not download upstream localharness.proto ({error})")
+        return None
+
+    with tempfile.TemporaryDirectory() as workdir:
+        raw_proto = pathlib.Path(workdir) / "localharness.proto"
+        raw_proto.write_bytes(payload)
+        result = subprocess.run(
+            [sys.executable, str(GEN_PROTO), str(raw_proto)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            _skip(f"gen_proto.py failed: {result.stderr.strip()[:400]}")
+            return None
+        return result.stdout
 
 
 def regenerate_proto(url: str) -> str | None:
@@ -191,12 +219,13 @@ def main() -> int:
     else:
         print(f"OK: pinned {PINNED_VERSION} is the newest release")
 
-    url = wheel_url(metadata, latest)
-    if url is None:
-        _skip(f"{latest} publishes no wheel; the schema check needs one")
-        return 1 if drifted else 0
-
-    regenerated = regenerate_proto(url)
+    regenerated = regenerate_proto_from_github(UPSTREAM_PROTO_URL)
+    if regenerated is None:
+        url = wheel_url(metadata, latest)
+        if url is None:
+            _skip(f"{latest} publishes no wheel; the schema check needs one")
+            return 1 if drifted else 0
+        regenerated = regenerate_proto(url)
     if regenerated is None:
         return 1 if drifted else 0
 
